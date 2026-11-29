@@ -41,7 +41,7 @@ type OpenAIEvent = {
   error?: { code?: string; type?: string }
 }
 
-export function realtimeSessionUpdate(instructions: string, tools: RealtimeTool[]) {
+export function realtimeSessionUpdate(instructions: string, tools: RealtimeTool[], automaticReplies = true) {
   return {
     type: 'session.update',
     session: {
@@ -53,7 +53,12 @@ export function realtimeSessionUpdate(instructions: string, tools: RealtimeTool[
         input: {
           format: { type: 'audio/pcm', rate: BROWSER_VOICE_SAMPLE_RATE },
           transcription: { model: 'gpt-transcribe' },
-          turn_detection: { type: 'semantic_vad', eagerness: 'low', interrupt_response: true },
+          turn_detection: {
+            type: 'semantic_vad',
+            eagerness: 'low',
+            interrupt_response: true,
+            create_response: automaticReplies,
+          },
         },
         output: { format: { type: 'audio/pcm', rate: BROWSER_VOICE_SAMPLE_RATE }, voice: 'marin' },
       },
@@ -69,8 +74,10 @@ export function openRealtimeVoice(
   instructions: string,
   tools: RealtimeTool[],
   handlers: RealtimeHandlers,
-  connect: (url: string, headers: Record<string, string>) => WebSocket = (url, headers) =>
-    new BunWebSocket(url, { headers }),
+  options: {
+    turnTool?: string
+    connect?: (url: string, headers: Record<string, string>) => WebSocket
+  } = {},
 ) {
   const apiKey = openAIKey()
   if (!apiKey) throw new Error('Voice mode needs an OpenAI API key.')
@@ -78,6 +85,7 @@ export function openRealtimeVoice(
   const model = process.env.CARELY_OPENAI_REALTIME_MODEL?.trim() || OPENAI_REALTIME_MODEL
   const url = new URL('wss://api.openai.com/v1/realtime')
   url.searchParams.set('model', model)
+  const connect = options.connect ?? ((address, headers) => new BunWebSocket(address, { headers }))
   const socket = connect(url.href, {
     authorization: `Bearer ${apiKey}`,
     'OpenAI-Safety-Identifier': createHash('sha256').update(ownerEmail).digest('hex'),
@@ -139,7 +147,7 @@ export function openRealtimeVoice(
     if (completedTool && generation === speechGeneration) send({ type: 'response.create' })
   }
 
-  socket.addEventListener('open', () => send(realtimeSessionUpdate(instructions, tools)))
+  socket.addEventListener('open', () => send(realtimeSessionUpdate(instructions, tools, !options.turnTool)))
   socket.addEventListener('message', (message) => {
     if (controller.signal.aborted || typeof message.data !== 'string') return
     let event: OpenAIEvent
@@ -173,6 +181,17 @@ export function openRealtimeVoice(
       case 'input_audio_buffer.speech_started':
         speechGeneration += 1
         handlers.interrupted()
+        break
+      case 'input_audio_buffer.committed':
+        if (options.turnTool) {
+          send({
+            type: 'response.create',
+            response: {
+              output_modalities: ['text'],
+              tool_choice: { type: 'function', name: options.turnTool },
+            },
+          })
+        }
         break
       case 'conversation.item.input_audio_transcription.completed':
       case 'response.output_audio_transcript.done':
