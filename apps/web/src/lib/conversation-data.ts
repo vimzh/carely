@@ -41,7 +41,7 @@ export function normalizeConversationCapture(value: unknown): ConversationCaptur
   }
 
   if (!Array.isArray(input.sources) || input.sources.length > 10) return null;
-  const sources = input.sources.map((source) => shortText(source, 200));
+  const sources = input.sources.map((source) => shortText(source, 1000));
   if (sources.some((source) => source === null)) return null;
   if (!Array.isArray(input.actions) || input.actions.length > 10) return null;
   const actions: ConversationAction[] = [];

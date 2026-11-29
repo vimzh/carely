@@ -146,7 +146,7 @@ test('protects voice-session registration with the shared agent secret', async (
   })
   expect(unauthorized.status).toBe(401)
 
-  const authorized = await app.request('/agent/session', {
+  const request = () => app.request('/agent/session', {
     method: 'POST',
     headers: {
       authorization: 'Bearer test-agent-secret',
@@ -154,13 +154,24 @@ test('protects voice-session registration with the shared agent secret', async (
     },
     body: JSON.stringify({ ownerEmail: 'family@example.com' }),
   })
-  expect(authorized.status).toBe(201)
-  const sessionId = (await authorized.json() as { sessionId?: unknown }).sessionId
-  expect(typeof sessionId).toBe('string')
-  expect(readAgentSession(String(sessionId))).toMatchObject({
-    kind: 'browser_voice',
-    ownerEmail: 'family@example.com',
-  })
+  const original = process.env.OPENAI_API_KEY
+  try {
+    delete process.env.OPENAI_API_KEY
+    expect((await request()).status).toBe(503)
+
+    process.env.OPENAI_API_KEY = 'test-key'
+    const authorized = await request()
+    expect(authorized.status).toBe(201)
+    const { sessionId, inputSampleRate } = await authorized.json() as { sessionId: string; inputSampleRate: number }
+    expect(inputSampleRate).toBe(24_000)
+    expect(readAgentSession(sessionId)).toMatchObject({
+      kind: 'browser_voice',
+      ownerEmail: 'family@example.com',
+    })
+  } finally {
+    if (original === undefined) delete process.env.OPENAI_API_KEY
+    else process.env.OPENAI_API_KEY = original
+  }
 })
 
 test('validates Twilio webhooks and creates a bidirectional stream response', () => {
