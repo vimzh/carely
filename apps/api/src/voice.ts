@@ -1,8 +1,9 @@
 // Manages the browser voice connection.
 import type { WSEvents, WSContext, WSMessageReceive } from 'hono/ws'
 
-import { browserVoiceTools, BROWSER_VOICE_INSTRUCTION } from './browser-voice-tools'
+import { browserVoiceInstruction, browserVoiceTools, GUIDE_LOOKUP_TOOL } from './browser-voice-tools'
 import type { ConversationAction, TranscriptEntry } from './conversation-review'
+import { currentGuideVersions } from './guide-knowledge'
 import { openRealtimeVoice } from './openai-realtime'
 
 type VoiceEvent =
@@ -41,7 +42,7 @@ export function createVoiceSocketEvents(ownerEmail: string): WSEvents {
   }
 
   return {
-    onOpen(_event, ws) {
+    async onOpen(_event, ws) {
       const fail = (message: string) => {
         sendEvent(ws, { type: 'error', message })
         cleanup()
@@ -51,7 +52,9 @@ export function createVoiceSocketEvents(ownerEmail: string): WSEvents {
         fail('Voice tests stop after five minutes to control usage.')
       }, MAX_VOICE_TEST_MS)
       try {
-        realtime = openRealtimeVoice(ownerEmail, BROWSER_VOICE_INSTRUCTION, browserVoiceTools(
+        const guides = await currentGuideVersions(ownerEmail).catch(() => [])
+        if (closed) return
+        realtime = openRealtimeVoice(ownerEmail, browserVoiceInstruction(guides), browserVoiceTools(
           ownerEmail, (action) => sendEvent(ws, { type: 'action', action }),
           (found) => {
             for (const source of found) {
@@ -73,7 +76,7 @@ export function createVoiceSocketEvents(ownerEmail: string): WSEvents {
           interrupted: () => sendEvent(ws, { type: 'interrupted' }),
           transcript: (entry) => sendEvent(ws, { type: 'transcript', entry }),
           failed: fail,
-        })
+        }, { turnTool: GUIDE_LOOKUP_TOOL })
       } catch (error) {
         console.error('Browser voice setup failed', error instanceof Error ? error.message : String(error))
         fail('Carely could not start the voice session.')

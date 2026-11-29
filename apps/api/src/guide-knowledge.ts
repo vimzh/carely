@@ -213,8 +213,10 @@ export function currentGuideMatches(hits: SearchHit[], guides: GuideVersion[]) {
   }).slice(0, 4)
 }
 
-export async function searchVoiceGuides(ownerEmail: string, query: string, signal: AbortSignal) {
-  const guides = await currentGuideVersions(ownerEmail, signal)
+export async function searchVoiceGuides(ownerEmail: string, query: string, signal: AbortSignal, guideId?: string) {
+  const familyGuides = await currentGuideVersions(ownerEmail, signal)
+  const selected = guideId && familyGuides.find(({ id }) => id === guideId)
+  const guides = selected ? [selected] : familyGuides
   const indexed = new Set(guideIndexVersions(ownerEmail).map(versionKey))
   const ready = guides.filter((guide) => indexed.has(versionKey(guide)))
   const store = getStore(ownerEmail)
@@ -229,5 +231,6 @@ export async function searchVoiceGuides(ownerEmail: string, query: string, signa
     },
     signal, timeoutMs: 10_000,
   })
-  return { matches: currentGuideMatches(data, await currentGuideVersions(ownerEmail, signal)), pending }
+  const current = await currentGuideVersions(ownerEmail, signal)
+  return { matches: currentGuideMatches(data, selected ? current.filter(({ id }) => id === selected.id) : current), pending }
 }

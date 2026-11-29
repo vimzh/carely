@@ -23,7 +23,7 @@ class ProviderSocket extends EventTarget {
   }
 }
 
-test('relays audio after setup, handles an interruption, and continues after a guide tool', async () => {
+test('checks the guide before replying to a voice turn and handles an interruption', async () => {
   const previous = process.env.OPENAI_API_KEY
   process.env.OPENAI_API_KEY = 'test-key'
   const socket = new ProviderSocket()
@@ -39,20 +39,31 @@ test('relays audio after setup, handles an interruption, and continues after a g
     interrupted: () => output.push('interrupted'),
     transcript: ({ text }) => output.push(text),
     failed: (error) => output.push(error),
-  }, (_url, headers) => {
-    expect(headers.authorization).toBe('Bearer test-key')
-    expect(headers['OpenAI-Safety-Identifier']).not.toContain('@')
-    return socket as unknown as WebSocket
+  }, {
+    turnTool: 'search_family_guides',
+    connect: (_url, headers) => {
+      expect(headers.authorization).toBe('Bearer test-key')
+      expect(headers['OpenAI-Safety-Identifier']).not.toContain('@')
+      return socket as unknown as WebSocket
+    },
   })
 
   try {
     socket.dispatchEvent(new Event('open'))
     voice.append(new Uint8Array(4))
     expect(socket.sent.map(({ type }) => type)).toEqual(['session.update'])
+    expect(socket.sent[0].session).toMatchObject({
+      audio: { input: { turn_detection: { create_response: false, interrupt_response: true } } },
+    })
     expect(output).toEqual([])
 
     socket.receive({ type: 'session.updated' })
     voice.append(new Uint8Array(4))
+    socket.receive({ type: 'input_audio_buffer.committed', item_id: 'question' })
+    expect(socket.sent.at(-1)).toEqual({
+      type: 'response.create',
+      response: { output_modalities: ['text'], tool_choice: { type: 'function', name: 'search_family_guides' } },
+    })
     socket.receive({ type: 'conversation.item.input_audio_transcription.completed', transcript: 'What is E2?' })
     socket.receive({
       type: 'response.done',
@@ -159,7 +170,7 @@ test('a failed guide update is excluded until the saved version is indexed, and 
 
     failIndexing = false
     await indexVoiceGuide(owner, updated, input)
-    expect((await searchVoiceGuides(owner, 'washer', signal)).matches.map(({ passage }) => passage)).toEqual(['two'])
+    expect((await searchVoiceGuides(owner, 'washer', signal, guide.id)).matches.map(({ passage }) => passage)).toEqual(['two'])
     expect(deleted).toEqual(['file_2', 'file_1'])
 
     active = []
