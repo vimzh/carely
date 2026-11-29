@@ -17,7 +17,7 @@ type ServerEvent =
   | { type: "audio_item"; id: string }
   | { type: "sources"; sources: string[] }
   | { type: "transcript"; entry: TranscriptEntry }
-  | { type: "interrupted" | "ready" | "turn_complete" };
+  | { type: "interrupted" | "ready" };
 
 const STATUS_COPY: Record<CallState, string> = {
   connecting: "Connecting…",

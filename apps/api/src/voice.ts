@@ -1,8 +1,6 @@
-// Bridges Gemini phone audio and manages the browser voice connection.
-import { LiveRequestQueue } from '@google/adk'
+// Manages the browser voice connection.
 import type { WSEvents, WSContext, WSMessageReceive } from 'hono/ws'
 
-import { collectConversationEvidence, sanitizeCallerFacingText, streamCarelyVoice } from './agent'
 import { browserVoiceTools, BROWSER_VOICE_INSTRUCTION } from './browser-voice-tools'
 import type { ConversationAction, TranscriptEntry } from './conversation-review'
 import { openRealtimeVoice } from './openai-realtime'
@@ -15,16 +13,6 @@ type VoiceEvent =
   | { type: 'sources'; sources: string[] }
   | { type: 'action'; action: ConversationAction }
   | { type: 'transcript'; entry: TranscriptEntry }
-  | { type: 'turn_complete' }
-
-type VoiceStreamHandlers = {
-  onAudio: (audio: Uint8Array, mimeType: string) => void
-  onAction: (action: ConversationAction) => void
-  onInterrupted: () => void
-  onSources: (sources: string[]) => void
-  onTranscript: (entry: TranscriptEntry) => void
-  onTurnComplete: () => void
-}
 
 const MAX_VOICE_TEST_MS = 5 * 60 * 1000
 
@@ -36,67 +24,6 @@ async function readAudio(data: WSMessageReceive) {
   if (data instanceof Blob) return new Uint8Array(await data.arrayBuffer())
   if (typeof data === 'string') return null
   return new Uint8Array(data)
-}
-
-export function mergeTranscription(current: string, next: string) {
-  if (!current || next.startsWith(current)) return next
-  if (!next || current.startsWith(next) || current.endsWith(next)) return current
-  const separator = /[\p{L}\p{N}]$/u.test(current) && /^[\p{L}\p{N}]/u.test(next) ? ' ' : ''
-  return `${current}${separator}${next}`
-}
-
-export async function pumpCarelyVoice(
-  sessionId: string,
-  ownerEmail: string,
-  queue: LiveRequestQueue,
-  signal: AbortSignal,
-  handlers: VoiceStreamHandlers,
-) {
-  const sources = new Set<string>()
-  const actions: ConversationAction[] = []
-  let inputTranscript = ''
-  let outputTranscript = ''
-  for await (const event of streamCarelyVoice(sessionId, ownerEmail, queue, signal)) {
-    if (event.errorCode) throw new Error(event.errorMessage || event.errorCode)
-    if (event.interrupted) {
-      outputTranscript = ''
-      handlers.onInterrupted()
-    }
-    const previousSourceCount = sources.size
-    const previousActionCount = actions.length
-    collectConversationEvidence(event, sources, actions)
-    if (sources.size > previousSourceCount) handlers.onSources([...sources])
-    for (const action of actions.slice(previousActionCount)) handlers.onAction(action)
-    const inputText = event.inputTranscription?.text ?? ''
-    const outputText = event.outputTranscription?.text ?? ''
-    inputTranscript = mergeTranscription(inputTranscript, inputText)
-    if (!event.interrupted) outputTranscript = mergeTranscription(outputTranscript, outputText)
-    if (event.inputTranscription?.finished && inputTranscript.trim()) {
-      handlers.onTranscript({ role: 'user', text: inputTranscript.trim() })
-      inputTranscript = ''
-    }
-    if (event.outputTranscription?.finished && outputTranscript.trim()) {
-      handlers.onTranscript({ role: 'assistant', text: sanitizeCallerFacingText(outputTranscript) })
-      outputTranscript = ''
-    }
-
-    for (const part of event.content?.parts ?? []) {
-      const audio = part.inlineData
-      if (!audio?.data || !audio.mimeType?.startsWith('audio/')) continue
-      const bytes = typeof audio.data === 'string'
-        ? Uint8Array.from(Buffer.from(audio.data, 'base64'))
-        : audio.data
-      handlers.onAudio(bytes, audio.mimeType)
-    }
-
-    if (event.turnComplete) {
-      if (inputTranscript.trim()) handlers.onTranscript({ role: 'user', text: inputTranscript.trim() })
-      if (outputTranscript.trim()) handlers.onTranscript({ role: 'assistant', text: sanitizeCallerFacingText(outputTranscript) })
-      inputTranscript = ''
-      outputTranscript = ''
-      handlers.onTurnComplete()
-    }
-  }
 }
 
 export function createVoiceSocketEvents(ownerEmail: string): WSEvents {
@@ -145,7 +72,6 @@ export function createVoiceSocketEvents(ownerEmail: string): WSEvents {
           },
           interrupted: () => sendEvent(ws, { type: 'interrupted' }),
           transcript: (entry) => sendEvent(ws, { type: 'transcript', entry }),
-          turnComplete: () => sendEvent(ws, { type: 'turn_complete' }),
           failed: fail,
         })
       } catch (error) {
