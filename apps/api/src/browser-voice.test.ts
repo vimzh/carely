@@ -53,7 +53,7 @@ test('checks the guide before replying to a voice turn and handles an interrupti
     voice.append(new Uint8Array(4))
     expect(socket.sent.map(({ type }) => type)).toEqual(['session.update'])
     expect(socket.sent[0].session).toMatchObject({
-      audio: { input: { turn_detection: { create_response: false, interrupt_response: true } } },
+      audio: { input: { turn_detection: { eagerness: 'medium', create_response: false, interrupt_response: true } } },
     })
     expect(output).toEqual([])
 
