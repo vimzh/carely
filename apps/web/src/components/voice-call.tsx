@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import type { ConversationAction, TranscriptEntry } from "@/lib/conversation-data";
 import { createCallAudio, type CallAudio } from "@/lib/voice-audio";
 
-type CallState = "connecting" | "error" | "idle" | "listening" | "speaking";
+type CallState = "connecting" | "error" | "idle" | "listening" | "speaking" | "thinking";
 
 type ServerEvent =
   | { type: "error"; message: string }
@@ -17,7 +17,7 @@ type ServerEvent =
   | { type: "audio_item"; id: string }
   | { type: "sources"; sources: string[] }
   | { type: "transcript"; entry: TranscriptEntry }
-  | { type: "interrupted" | "ready" };
+  | { type: "interrupted" | "processing" | "ready" };
 
 const STATUS_COPY: Record<CallState, string> = {
   connecting: "Connecting…",
@@ -25,6 +25,7 @@ const STATUS_COPY: Record<CallState, string> = {
   idle: "Ready for a voice test",
   listening: "Listening",
   speaking: "Carely is speaking",
+  thinking: "Thinking…",
 };
 
 function callErrorMessage(cause: unknown) {
@@ -102,7 +103,7 @@ export function VoiceCall() {
         (pcm) => {
           if (isCurrent() && providerReady && socket?.readyState === WebSocket.OPEN) socket.send(pcm);
         },
-        () => { if (isCurrent()) setState("listening"); },
+        () => { if (isCurrent()) setState((current) => current === "speaking" ? "listening" : current); },
         result.inputSampleRate,
       );
       if (!isCurrent()) {
@@ -128,6 +129,7 @@ export function VoiceCall() {
         if (message.type === "transcript") transcriptRef.current.push(message.entry);
         if (message.type === "sources") sourcesRef.current = message.sources;
         if (message.type === "action") actionsRef.current.push(message.action);
+        if (message.type === "processing") setState("thinking");
         if (message.type === "ready") {
           providerReady = true;
           setState("listening");
