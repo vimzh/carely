@@ -17,6 +17,7 @@ type AudioItem = { id: string; contentIndex: number }
 
 type RealtimeHandlers = {
   ready: () => void
+  processing: () => void
   audio: (bytes: Uint8Array, item: AudioItem) => void
   interrupted: () => void
   transcript: (entry: TranscriptEntry) => void
@@ -183,6 +184,7 @@ export function openRealtimeVoice(
         handlers.interrupted()
         break
       case 'input_audio_buffer.committed':
+        handlers.processing()
         if (options.turnTool) {
           send({
             type: 'response.create',

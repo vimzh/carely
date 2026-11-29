@@ -9,6 +9,7 @@ import { openRealtimeVoice } from './openai-realtime'
 type VoiceEvent =
   | { type: 'error'; message: string }
   | { type: 'interrupted' }
+  | { type: 'processing' }
   | { type: 'ready' }
   | { type: 'audio_item'; id: string }
   | { type: 'sources'; sources: string[] }
@@ -65,6 +66,7 @@ export function createVoiceSocketEvents(ownerEmail: string): WSEvents {
           },
         ), {
           ready: () => sendEvent(ws, { type: 'ready' }),
+          processing: () => sendEvent(ws, { type: 'processing' }),
           audio: (audio, item) => {
             if (ws.readyState !== 1) return
             if (currentItem !== item.id) {

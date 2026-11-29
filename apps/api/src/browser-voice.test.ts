@@ -35,6 +35,7 @@ test('checks the guide before replying to a voice turn and handles an interrupti
     run: async ({ query }) => ({ passage: query }),
   }], {
     ready: () => output.push('ready'),
+    processing: () => output.push('processing'),
     audio: (bytes, item) => output.push(`${item.id}:${bytes.length}`),
     interrupted: () => output.push('interrupted'),
     transcript: ({ text }) => output.push(text),
@@ -88,7 +89,7 @@ test('checks the guide before replying to a voice turn and handles an interrupti
     expect(socket.sent.at(-1)).toEqual({
       type: 'conversation.item.truncate', item_id: 'spoken-result', content_index: 0, audio_end_ms: 25,
     })
-    expect(output).toEqual(['ready', 'What is E2?', 'spoken-result:4800', 'interrupted'])
+    expect(output).toEqual(['ready', 'processing', 'What is E2?', 'spoken-result:4800', 'interrupted'])
   } finally {
     voice.close()
     if (previous === undefined) delete process.env.OPENAI_API_KEY
