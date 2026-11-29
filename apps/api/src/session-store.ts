@@ -85,6 +85,15 @@ export function readAgentSession(sessionId: string) {
   return null
 }
 
+export function takeBrowserVoiceSession(sessionId: string) {
+  const row = database.prepare(`
+    DELETE FROM agent_sessions
+    WHERE id = ? AND kind = 'browser_voice' AND expires_at > ?
+    RETURNING *
+  `).get(sessionId, Date.now()) as Record<string, unknown> | null
+  return row ? toSession(row) : null
+}
+
 export function deleteAgentSession(sessionId: string) {
   database.prepare('DELETE FROM agent_sessions WHERE id = ?').run(sessionId)
 }

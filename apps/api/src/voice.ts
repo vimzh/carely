@@ -99,7 +99,7 @@ export async function pumpCarelyVoice(
   }
 }
 
-export function createVoiceSocketEvents(ownerEmail: string, onDone: () => void): WSEvents {
+export function createVoiceSocketEvents(ownerEmail: string): WSEvents {
   let realtime: ReturnType<typeof openRealtimeVoice> | undefined
   let timeout: ReturnType<typeof setTimeout> | undefined
   let currentItem = ''
@@ -111,7 +111,6 @@ export function createVoiceSocketEvents(ownerEmail: string, onDone: () => void):
     closed = true
     clearTimeout(timeout)
     realtime?.close()
-    onDone()
   }
 
   return {

@@ -11,7 +11,7 @@ import { saveRecipientLocation } from './nearby-places'
 import { openAIKey } from './openai'
 import { BROWSER_VOICE_SAMPLE_RATE } from './openai-realtime'
 import { createVoiceSocketEvents } from './voice'
-import { createAgentSession, deleteAgentSession, readAgentSession } from './session-store'
+import { createAgentSession, takeBrowserVoiceSession } from './session-store'
 import { probeGuideVideoDuration } from './video-duration'
 import { createTwilioVoiceSocketEvents } from './twilio-voice'
 import {
@@ -582,18 +582,15 @@ app.get('/agent/voice', async (c) => {
   if (!isValidSessionId(sessionId)) {
     return c.json({ error: 'sessionId must contain only letters, numbers, underscores, or hyphens' }, 400)
   }
-  const session = readAgentSession(sessionId)
-  if (!session || session.kind !== 'browser_voice') {
-    return c.json({ error: 'voice session is invalid or expired' }, 401)
-  }
   if (origin && origin !== allowedOrigin) {
     return c.json({ error: 'origin is not allowed' }, 403)
   }
-
-  return upgradeWebSocket(c, createVoiceSocketEvents(
-    session.ownerEmail,
-    () => deleteAgentSession(sessionId),
-  ))
+  if (c.req.header('upgrade')?.toLowerCase() !== 'websocket') {
+    return c.json({ error: 'A WebSocket connection is required' }, 426)
+  }
+  const session = takeBrowserVoiceSession(sessionId)
+  if (!session) return c.json({ error: 'voice session is invalid, expired, or already used' }, 401)
+  return upgradeWebSocket(c, createVoiceSocketEvents(session.ownerEmail))
 })
 
 export default {

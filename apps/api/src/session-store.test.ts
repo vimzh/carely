@@ -40,3 +40,27 @@ test('replaces an expired session for the same Twilio CallSid', async () => {
   expect(replacement.id).not.toBe(expired.id)
   deleteAgentSession(replacement.id)
 })
+
+test('consumes a browser voice session once and preserves telephone sessions', async () => {
+  const { createAgentSession, deleteAgentSession, readAgentSession, takeBrowserVoiceSession } = await import('./session-store')
+  const input = {
+    ownerEmail: 'family@example.com',
+    expiresAt: Date.now() + 60_000,
+    callSid: null,
+    recipientId: null,
+    recipientName: null,
+  }
+  const browser = createAgentSession({ ...input, kind: 'browser_voice' })
+  const telephone = createAgentSession({ ...input, kind: 'twilio' })
+  const expired = createAgentSession({ ...input, kind: 'browser_voice', expiresAt: Date.now() - 1 })
+  try {
+    expect(takeBrowserVoiceSession(browser.id)).toEqual(browser)
+    expect(takeBrowserVoiceSession(browser.id)).toBeNull()
+    expect(takeBrowserVoiceSession(expired.id)).toBeNull()
+    expect(takeBrowserVoiceSession(telephone.id)).toBeNull()
+    expect(readAgentSession(telephone.id)).toEqual(telephone)
+  } finally {
+    deleteAgentSession(expired.id)
+    deleteAgentSession(telephone.id)
+  }
+})
