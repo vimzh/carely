@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -85,6 +85,26 @@ function ffmpeg(input: string, args: string[], signal: AbortSignal) {
   ], signal)
 }
 
+async function narrationSegments(directory: string, names: string[], signal: AbortSignal) {
+  const tail = names.at(-1)
+  if (!tail) return names
+  const bytes = (await stat(join(directory, tail))).size
+  if (bytes >= 32_000) return names
+  if (bytes <= 100) return names.slice(0, -1)
+
+  // The transcriber rejects very short clips. Preserve any speech in the tail.
+  const output = 'speech-final.wav'
+  const previous = names.at(-2)
+  if (previous) {
+    await ffmpeg(join(directory, previous), [
+      '-i', join(directory, tail), '-filter_complex', 'concat=n=2:v=0:a=1', join(directory, output),
+    ], signal)
+    return [...names.slice(0, -2), output]
+  }
+  await ffmpeg(join(directory, tail), ['-af', 'apad=whole_dur=1', join(directory, output)], signal)
+  return [output]
+}
+
 export function transcribeGuideAudio(audio: GuideMedia, signal: AbortSignal) {
   return withMediaFile(audio, async (file, directory) => {
     const target = join(directory, 'narration.mp3')
@@ -118,10 +138,11 @@ export function describeGuideVideo(video: GuideMedia, written: string, signal: A
     const names = (await readdir(directory)).sort()
     const frames = names.filter((name) => name.startsWith('frame-'))
     if (!frames.length) throw new Error('No visible frames were found in the guide video')
-    const narration = await Promise.all(names.filter((name) => name.startsWith('speech-')).map(async (name, index) => {
+    const segments = await narrationSegments(directory, names.filter((name) => name.startsWith('speech-')), signal)
+    const narration = await Promise.all(segments.map(async (name, index) => {
       const captured = new File([await readFile(join(directory, name))], name, { type: 'audio/wav' })
       const words = await transcribe(captured, signal)
-      return words ? `Around ${index * audioSeconds}s–${(index + 1) * audioSeconds}s: ${words}` : ''
+      return words ? `Starting around ${index * audioSeconds}s: ${words}` : ''
     }))
     const media = (await Promise.all(frames.map(async (name, index) => [
       { type: 'input_text', text: `Frame at approximately ${index / frameRate}s` },
