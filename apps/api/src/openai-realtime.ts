@@ -20,7 +20,6 @@ type RealtimeHandlers = {
   audio: (bytes: Uint8Array, item: AudioItem) => void
   interrupted: () => void
   transcript: (entry: TranscriptEntry) => void
-  turnComplete: () => void
   failed: (message: string) => void
 }
 
@@ -39,7 +38,7 @@ type OpenAIEvent = {
     status?: string
     output?: Array<{ type: string; call_id?: string; name?: string; arguments?: string }>
   }
-  error?: { code?: string; message?: string }
+  error?: { code?: string; type?: string }
 }
 
 export function realtimeSessionUpdate(instructions: string, tools: RealtimeTool[]) {
@@ -138,7 +137,6 @@ export function openRealtimeVoice(
       })
     }
     if (completedTool && generation === speechGeneration) send({ type: 'response.create' })
-    if (!completedTool) handlers.turnComplete()
   }
 
   socket.addEventListener('open', () => send(realtimeSessionUpdate(instructions, tools)))
@@ -187,7 +185,7 @@ export function openRealtimeVoice(
         void completeResponse(event).catch(() => fail('Carely could not finish the voice response.'))
         break
       case 'error':
-        console.error('OpenAI Realtime error', event.error?.code, event.error?.message)
+        console.error('OpenAI Realtime error', event.error?.code ?? event.error?.type ?? 'unknown')
         fail('OpenAI could not run the voice session. Check the key and model access, then retry.')
         break
     }

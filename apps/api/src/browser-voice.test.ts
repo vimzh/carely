@@ -38,7 +38,6 @@ test('relays audio after setup, handles an interruption, and continues after a g
     audio: (bytes, item) => output.push(`${item.id}:${bytes.length}`),
     interrupted: () => output.push('interrupted'),
     transcript: ({ text }) => output.push(text),
-    turnComplete: () => output.push('complete'),
     failed: (error) => output.push(error),
   }, (_url, headers) => {
     expect(headers.authorization).toBe('Bearer test-key')
