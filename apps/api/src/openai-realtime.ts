@@ -55,7 +55,7 @@ export function realtimeSessionUpdate(instructions: string, tools: RealtimeTool[
           transcription: { model: 'gpt-transcribe' },
           turn_detection: {
             type: 'semantic_vad',
-            eagerness: 'low',
+            eagerness: 'medium',
             interrupt_response: true,
             create_response: automaticReplies,
           },
