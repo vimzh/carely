@@ -226,7 +226,6 @@ export async function searchVoiceGuides(ownerEmail: string, query: string, signa
       query,
       max_num_results: 6,
       filters: { type: 'in', key: 'guide_version', value: ready.map(versionKey) },
-      ranking_options: { hybrid_search: { rrf_embedding_weight: 0.6, rrf_text_weight: 0.4 } },
     },
     signal, timeoutMs: 10_000,
   })
