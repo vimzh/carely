@@ -4,10 +4,12 @@ import { join } from 'node:path'
 
 import { openAIRequest, responseTextParts, type OpenAIResponse } from './openai'
 import { createGuideVideoContextPrompt, createImageContextPrompt } from './prompts/carely'
+import { GUIDE_VIDEO_INPUT_FORMATS } from './video-duration'
 
 export type GuideMedia = { content: Blob; mimeType: string; name: string }
 
 const model = 'gpt-5.6-terra'
+const guideMediaFormats = `${GUIDE_VIDEO_INPUT_FORMATS},aac,aiff,flac,mp3,ogg,wav`
 
 async function describe(prompt: string, media: object[], signal: AbortSignal) {
   const response = await openAIRequest<OpenAIResponse>('/responses', {
@@ -81,7 +83,7 @@ async function withMediaFile<T>(media: GuideMedia, run: (file: string, directory
 function ffmpeg(input: string, args: string[], signal: AbortSignal) {
   return runMediaCommand([
     process.env.FFMPEG_PATH ?? 'ffmpeg', '-v', 'error', '-nostdin',
-    '-protocol_whitelist', 'file,pipe', '-i', input, ...args,
+    '-protocol_whitelist', 'file,pipe', '-format_whitelist', guideMediaFormats, '-i', input, ...args,
   ], signal)
 }
 
@@ -123,7 +125,7 @@ export function describeGuideVideo(video: GuideMedia, written: string, signal: A
     const audioSeconds = 5
     const hasAudio = await runMediaCommand([
       process.env.FFPROBE_PATH ?? 'ffprobe', '-v', 'error', '-select_streams', 'a:0',
-      '-protocol_whitelist', 'file,pipe',
+      '-protocol_whitelist', 'file,pipe', '-format_whitelist', GUIDE_VIDEO_INPUT_FORMATS,
       '-show_entries', 'stream=index', '-of', 'csv=p=0', file,
     ], signal)
     await ffmpeg(file, [

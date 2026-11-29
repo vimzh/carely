@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 export const MAX_GUIDE_VIDEO_SECONDS = 30
+export const GUIDE_VIDEO_INPUT_FORMATS = 'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm'
 
 export function assertGuideVideoDuration(durationSeconds: number) {
   if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
@@ -28,6 +29,8 @@ export async function probeGuideVideoDuration(content: Blob) {
         'error',
         '-protocol_whitelist',
         'file,pipe',
+        '-format_whitelist',
+        GUIDE_VIDEO_INPUT_FORMATS,
         '-show_entries',
         'format=duration',
         '-of',
