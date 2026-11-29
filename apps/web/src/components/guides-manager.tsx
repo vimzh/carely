@@ -98,6 +98,7 @@ function GuidesManagerContent({ guides, guideToEdit }: { guides: Guide[]; guideT
   const [editingId, setEditingId] = useState<string | null>(guideToEdit?.id ?? null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [indexingWarning, setIndexingWarning] = useState("");
 
   function resetForm() {
     setTitle("");
@@ -129,6 +130,7 @@ function GuidesManagerContent({ guides, guideToEdit }: { guides: Guide[]; guideT
 
     resetForm();
     setOpen(false);
+    setIndexingWarning(result.indexingWarning ?? "");
     router.replace("/guides");
     router.refresh();
   }
@@ -196,6 +198,7 @@ function GuidesManagerContent({ guides, guideToEdit }: { guides: Guide[]; guideT
         }
       />
 
+      {indexingWarning && <p className="text-sm text-muted-foreground" role="status">Guide saved. {indexingWarning}</p>}
       <div className="grid gap-6">
         {guides.map((guide) => (
           <GuideCard key={guide.id} guide={guide} />

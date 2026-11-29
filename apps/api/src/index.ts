@@ -6,7 +6,10 @@ import { upgradeWebSocket, websocket } from 'hono/bun'
 import { askCarely } from './agent'
 import { normalizeConversationReviewInput, reviewConversation } from './conversation-review'
 import { deleteFamilyContext, ingestCareRecipientContext, ingestFamilyContext, ingestGuideContext, listFamilyContext } from './context-store'
+import { guideIndexVersions, indexVoiceGuide, removeVoiceGuide } from './guide-knowledge'
 import { saveRecipientLocation } from './nearby-places'
+import { openAIKey } from './openai'
+import { BROWSER_VOICE_SAMPLE_RATE } from './openai-realtime'
 import { createVoiceSocketEvents } from './voice'
 import { createAgentSession, deleteAgentSession, readAgentSession } from './session-store'
 import { probeGuideVideoDuration } from './video-duration'
@@ -166,6 +169,7 @@ app.post('/agent/session', async (c) => {
   if (typeof ownerEmail !== 'string' || !ownerEmail.trim() || ownerEmail.length > 320) {
     return c.json({ error: 'ownerEmail must identify the signed-in family account' }, 400)
   }
+  if (!openAIKey()) return c.json({ error: 'Voice mode needs an OpenAI API key.' }, 503)
 
   const session = createAgentSession({
     kind: 'browser_voice',
@@ -175,7 +179,7 @@ app.post('/agent/session', async (c) => {
     recipientId: null,
     recipientName: null,
   })
-  return c.json({ sessionId: session.id }, 201)
+  return c.json({ sessionId: session.id, inputSampleRate: BROWSER_VOICE_SAMPLE_RATE }, 201)
 })
 app.get('/context', async (c) => {
   if (!process.env.CARELY_AGENT_SECRET) return c.json({ error: 'Agent actions are not configured' }, 503)
@@ -250,12 +254,39 @@ app.post('/context', async (c) => {
     return c.json({ error: 'Could not save family context' }, 502)
   }
 })
+app.get('/context/guide/status', (c) => {
+  if (!isInternalRequest(c.req.header('authorization'))) return c.json({ error: 'Unauthorized' }, 401)
+  const ownerEmail = normalizeOwnerEmail(c.req.query('ownerEmail'))
+  if (!ownerEmail) return c.json({ error: 'A family account is required' }, 400)
+  return c.json({ versions: guideIndexVersions(ownerEmail) })
+})
+
+app.post('/context/guide/video', async (c) => {
+  if (!isInternalRequest(c.req.header('authorization'))) return c.json({ error: 'Unauthorized' }, 401)
+  const length = Number(c.req.header('content-length'))
+  if (length > MAX_GUIDE_VIDEO_BYTES + 16_384) return c.json({ error: 'Guide video must be 20 MB or smaller.' }, 400)
+  const form = await c.req.formData().catch(() => null)
+  const video = form?.get('video')
+  if (!(video instanceof File) || !GUIDE_VIDEO_MIME_TYPES.has(video.type) || video.size > MAX_GUIDE_VIDEO_BYTES) {
+    return c.json({ error: 'Choose an MP4, MOV, or WebM video no larger than 20 MB.' }, 400)
+  }
+  try {
+    await probeGuideVideoDuration(video)
+    return c.json({ ok: true })
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Could not read the guide video duration.'
+    if (message.includes('is required')) return c.json({ error: 'Video validation is unavailable. FFmpeg must be installed.' }, 503)
+    return c.json({ error: message.includes('30 seconds') ? message : 'Could not read the guide video duration.' }, 400)
+  }
+})
+
 app.post('/context/guide', async (c) => {
   if (!process.env.CARELY_AGENT_SECRET) return c.json({ error: 'Agent actions are not configured' }, 503)
   if (!isInternalRequest(c.req.header('authorization'))) return c.json({ error: 'Unauthorized' }, 401)
   const form = await c.req.formData().catch(() => null)
   const ownerEmail = normalizeOwnerEmail(form?.get('ownerEmail'))
   const contextKey = form?.get('contextKey')
+  const revision = form?.get('revision')
   const title = form?.get('title')
   const note = form?.get('note')
   const text = form?.get('text')
@@ -282,6 +313,12 @@ app.post('/context/guide', async (c) => {
   }
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(cleanContextKey)) {
     return c.json({ error: 'contextKey must contain only letters, numbers, underscores, or hyphens' }, 400)
+  }
+  if (revision != null && (typeof revision !== 'string' || !/^[a-f0-9]{64}$/.test(revision))) {
+    return c.json({ error: 'A valid saved guide version is required' }, 400)
+  }
+  if (revision && !openAIKey() && !process.env.GEMINI_API_KEY) {
+    return c.json({ error: 'Set OPENAI_API_KEY to prepare this guide for voice.' }, 503)
   }
   if (!cleanTitle || cleanTitle.length > 160 || cleanNote.length > 500 || cleanText.length > 20_000) {
     return c.json({ error: 'guide text is invalid or too long' }, 400)
@@ -326,7 +363,7 @@ app.post('/context/guide', async (c) => {
   }
 
   try {
-    const document = await ingestGuideContext(ownerEmail, {
+    const input = {
       contextKey: cleanContextKey,
       title: cleanTitle,
       note: cleanNote,
@@ -343,11 +380,20 @@ app.post('/context/guide', async (c) => {
       })),
       images: images.map((image) => ({ content: image, mimeType: image.type, name: image.name })),
       videos: videos.map((video) => ({ content: video, mimeType: video.type, name: video.name })),
-    })
+    }
+    if (revision && openAIKey()) {
+      await indexVoiceGuide(ownerEmail, { id: cleanContextKey, title: cleanTitle, revision }, input)
+      if (process.env.GEMINI_API_KEY) {
+        await ingestGuideContext(ownerEmail, input).catch((error) => logRequestError('Could not sync the legacy guide index', error))
+      }
+      return c.json({ indexed: true }, 201)
+    }
+    const document = await ingestGuideContext(ownerEmail, input)
+    if (revision) return c.json({ error: 'Set OPENAI_API_KEY to prepare this guide for voice.' }, 503)
     return c.json({ document }, 201)
   } catch (error) {
     logRequestError('Could not save multimodal guide context', error)
-    return c.json({ error: 'Could not save multimodal guide context' }, 502)
+    return c.json({ error: revision ? 'Could not index this guide for voice. Try again.' : 'Could not save multimodal guide context' }, 502)
   }
 })
 app.delete('/context/guide/:contextKey', async (c) => {
@@ -361,7 +407,8 @@ app.delete('/context/guide/:contextKey', async (c) => {
   }
 
   try {
-    await deleteFamilyContext(ownerEmail, contextKey)
+    await removeVoiceGuide(ownerEmail, contextKey)
+    if (process.env.GEMINI_API_KEY) await deleteFamilyContext(ownerEmail, contextKey)
     return c.body(null, 204)
   } catch (error) {
     logRequestError('Could not delete guide context', error)
@@ -544,7 +591,6 @@ app.get('/agent/voice', async (c) => {
   }
 
   return upgradeWebSocket(c, createVoiceSocketEvents(
-    sessionId,
     session.ownerEmail,
     () => deleteAgentSession(sessionId),
   ))

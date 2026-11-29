@@ -103,7 +103,7 @@ export function normalizeConversationReviewInput(value: unknown): ConversationRe
     if (totalLength > 40_000) return null
     transcript.push({ role, text: text.trim() })
   }
-  if (!Array.isArray(input.sources) || input.sources.length > 10 || input.sources.some((source) => typeof source !== 'string' || !source.trim() || source.length > 200)) return null
+  if (!Array.isArray(input.sources) || input.sources.length > 10 || input.sources.some((source) => typeof source !== 'string' || !source.trim() || source.length > 1000)) return null
   if (!Array.isArray(input.actions) || input.actions.length > 10) return null
   const actions: ConversationAction[] = []
   for (const action of input.actions) {

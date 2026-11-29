@@ -14,6 +14,7 @@ type CallState = "connecting" | "error" | "idle" | "listening" | "speaking";
 type ServerEvent =
   | { type: "error"; message: string }
   | { type: "action"; action: ConversationAction }
+  | { type: "audio_item"; id: string }
   | { type: "sources"; sources: string[] }
   | { type: "transcript"; entry: TranscriptEntry }
   | { type: "interrupted" | "ready" | "turn_complete" };
@@ -50,29 +51,31 @@ export function VoiceCall() {
   const transcriptRef = useRef<TranscriptEntry[]>([]);
   const sourcesRef = useRef<string[]>([]);
   const actionsRef = useRef<ConversationAction[]>([]);
-  const intentionalClose = useRef(false);
+  const callAttempt = useRef(0);
 
   async function endCall(nextState: CallState = "idle") {
-    intentionalClose.current = true;
+    callAttempt.current += 1;
     const callId = callIdRef.current;
     callIdRef.current = null;
     socketRef.current?.close(1000, "Call ended");
     socketRef.current = null;
     const audio = audioRef.current;
     audioRef.current = null;
-    if (audio) await audio.close();
-    if (callId) await finishVoiceCall(callId, {
+    const conversation = {
       transcript: transcriptRef.current,
       sources: sourcesRef.current,
       actions: actionsRef.current,
-    });
+    };
     setState(nextState);
+    if (audio) await audio.close();
+    if (callId) await finishVoiceCall(callId, conversation);
   }
 
   async function startCall() {
     setState("connecting");
     setError("");
-    intentionalClose.current = false;
+    const attempt = ++callAttempt.current;
+    const isCurrent = () => attempt === callAttempt.current;
     transcriptRef.current = [];
     sourcesRef.current = [];
     actionsRef.current = [];
@@ -85,36 +88,55 @@ export function VoiceCall() {
 
     try {
       const result = await startVoiceCall();
+      if (!isCurrent()) {
+        if (result.ok) void finishVoiceCall(result.callId, { transcript: [], sources: [], actions: [] });
+        return;
+      }
       if (!result.ok) throw new Error(result.error);
       callIdRef.current = result.callId;
 
       let socket: WebSocket | null = null;
-      audioRef.current = await createCallAudio(
+      let audioItemId = "";
+      let providerReady = false;
+      const audio = await createCallAudio(
         (pcm) => {
-          if (socket?.readyState === WebSocket.OPEN) socket.send(pcm);
+          if (isCurrent() && providerReady && socket?.readyState === WebSocket.OPEN) socket.send(pcm);
         },
-        () => setState("listening"),
+        () => { if (isCurrent()) setState("listening"); },
+        result.inputSampleRate,
       );
+      if (!isCurrent()) {
+        await audio.close();
+        return;
+      }
+      audioRef.current = audio;
 
       socket = new WebSocket(result.websocketUrl);
       socket.binaryType = "arraybuffer";
       socketRef.current = socket;
 
       socket.onmessage = (event) => {
+        if (!isCurrent()) return;
         if (event.data instanceof ArrayBuffer) {
           setState("speaking");
-          audioRef.current?.play(event.data);
+          audio.play(event.data, audioItemId);
           return;
         }
 
         const message = JSON.parse(event.data) as ServerEvent;
+        if (message.type === "audio_item") audioItemId = message.id;
         if (message.type === "transcript") transcriptRef.current.push(message.entry);
         if (message.type === "sources") sourcesRef.current = message.sources;
         if (message.type === "action") actionsRef.current.push(message.action);
-        if (message.type === "ready") setState("listening");
-        if (message.type === "turn_complete") setState("listening");
+        if (message.type === "ready") {
+          providerReady = true;
+          setState("listening");
+        }
         if (message.type === "interrupted") {
-          audioRef.current?.stopPlayback();
+          const interrupted = audio.stopPlayback();
+          if (interrupted && socket?.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify({ type: "audio_interrupted", ...interrupted }));
+          }
           setState("listening");
         }
         if (message.type === "error") {
@@ -123,16 +145,18 @@ export function VoiceCall() {
         }
       };
       socket.onerror = () => {
+        if (!isCurrent()) return;
         setError("Could not connect to the voice agent.");
         void endCall("error");
       };
       socket.onclose = (event) => {
-        if (event.code !== 1000 && !intentionalClose.current) {
+        if (isCurrent() && event.code !== 1000) {
           setError("The voice call ended unexpectedly.");
           void endCall("error");
         }
       };
     } catch (cause) {
+      if (!isCurrent()) return;
       setError(callErrorMessage(cause));
       await endCall("error");
     }
@@ -140,6 +164,7 @@ export function VoiceCall() {
 
   useEffect(() => {
     return () => {
+      callAttempt.current += 1;
       socketRef.current?.close(1000, "Page closed");
       const callId = callIdRef.current;
       callIdRef.current = null;

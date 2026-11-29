@@ -26,6 +26,8 @@ export async function probeGuideVideoDuration(content: Blob) {
         process.env.FFPROBE_PATH ?? 'ffprobe',
         '-v',
         'error',
+        '-protocol_whitelist',
+        'file,pipe',
         '-show_entries',
         'format=duration',
         '-of',
@@ -34,6 +36,7 @@ export async function probeGuideVideoDuration(content: Blob) {
       ],
       stdout: 'pipe',
       stderr: 'pipe',
+      signal: AbortSignal.timeout(20_000),
     })
     const [stdout, stderr, exitCode] = await Promise.all([
       new Response(child.stdout).text(),
