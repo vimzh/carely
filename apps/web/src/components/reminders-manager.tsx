@@ -2,7 +2,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { BellRing, Clock3, PhoneCall, Plus, Trash2 } from "lucide-react";
+import { BellRing, Clock3, Plus, Trash2 } from "lucide-react";
 
 import { createReminder, deleteReminder } from "@/app/(dashboard)/reminders/actions";
 import { DashboardPageHeader } from "@/components/dashboard-page-header";
@@ -26,12 +26,10 @@ export function RemindersManager({
   initialReminders,
   recipients,
   contacts,
-  callingConfigured,
 }: {
   initialReminders: Reminder[];
   recipients: CareRecipient[];
   contacts: Contact[];
-  callingConfigured: boolean;
 }) {
   const [reminders, setReminders] = useState(initialReminders);
   const [open, setOpen] = useState(false);
@@ -44,6 +42,7 @@ export function RemindersManager({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [formError, setFormError] = useState("");
   const [listError, setListError] = useState("");
+  const [saveStatus, setSaveStatus] = useState("");
 
   async function addReminder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -58,6 +57,7 @@ export function RemindersManager({
     }
 
     setReminders((current) => [...current, result.reminder]);
+    setSaveStatus(result.callingWarning ? `Reminder saved. ${result.callingWarning}` : "Reminder saved.");
     setTitle("");
     setTime("9:00 AM");
     setContext("");
@@ -96,7 +96,10 @@ export function RemindersManager({
             open={open}
             onOpenChange={(nextOpen) => {
               setOpen(nextOpen);
-              if (nextOpen) setFormError("");
+              if (nextOpen) {
+                setFormError("");
+                setSaveStatus("");
+              }
             }}
           >
             <DialogTrigger asChild>
@@ -109,7 +112,7 @@ export function RemindersManager({
               <DialogHeader>
                 <DialogTitle className="text-2xl">Add a reminder</DialogTitle>
                 <DialogDescription className="leading-6">
-                  Carely will call at this time and explain the reminder in simple words.
+                  Choose who Carely should call, when, and what it should say.
                 </DialogDescription>
               </DialogHeader>
               <form onSubmit={addReminder} className="grid gap-4">
@@ -185,19 +188,7 @@ export function RemindersManager({
         }
       />
 
-      <section className="flex items-start gap-3 rounded-md border border-border bg-card p-4" aria-live="polite">
-        <PhoneCall className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-        <div className="grid gap-1 text-sm">
-          <p className="font-medium">
-            {callingConfigured ? "Automatic calls are connected." : "Automatic calls are not connected yet."}
-          </p>
-          <p className="leading-6 text-muted-foreground">
-            {callingConfigured
-              ? "Carely will call each selected contact at the saved time."
-              : "You can save reminders here. Phone calls are unavailable for this account."}
-          </p>
-        </div>
-      </section>
+      {saveStatus && <p className="text-sm text-muted-foreground" role="status">{saveStatus}</p>}
 
       <section aria-labelledby="configured-reminders-title">
         <h2 id="configured-reminders-title" className="sr-only">Configured reminders</h2>

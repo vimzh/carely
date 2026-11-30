@@ -4,7 +4,6 @@ import { auth } from "@/auth";
 import { RemindersManager } from "@/components/reminders-manager";
 import { listCareRecipients, listContacts } from "@/lib/contacts-db";
 import { listReminders } from "@/lib/reminders-db";
-import { isReminderCallingConfigured } from "@/lib/reminder-scheduler";
 
 export default async function RemindersPage() {
   const session = await auth();
@@ -16,7 +15,6 @@ export default async function RemindersPage() {
       initialReminders={listReminders(ownerEmail)}
       recipients={listCareRecipients(ownerEmail)}
       contacts={listContacts(ownerEmail)}
-      callingConfigured={isReminderCallingConfigured(ownerEmail)}
     />
   );
 }

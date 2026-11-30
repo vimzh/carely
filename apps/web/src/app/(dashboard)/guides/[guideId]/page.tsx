@@ -2,7 +2,6 @@ import { notFound, redirect } from "next/navigation";
 
 import { auth } from "@/auth";
 import { GuideDetail } from "@/components/guide-detail";
-import { getAgentAvailability } from "@/lib/agent-availability";
 import { getGuide } from "@/lib/guides-db";
 import { isGuideReadyForVoice } from "../actions";
 
@@ -19,9 +18,5 @@ export default async function GuidePage({
   const guide = getGuide(ownerEmail, guideId);
   if (!guide) notFound();
 
-  const [readyForVoice, availability] = await Promise.all([
-    isGuideReadyForVoice(guideId),
-    getAgentAvailability(),
-  ]);
-  return <GuideDetail guide={guide} readyForVoice={readyForVoice} availability={availability} />;
+  return <GuideDetail guide={guide} readyForVoice={await isGuideReadyForVoice(guideId)} />;
 }

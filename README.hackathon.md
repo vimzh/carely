@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/devpost/carely-poster.png" alt="Carely connects a basic phone to a family-managed voice companion" width="100%" />
+  <img src="docs/carely-poster.png" alt="Carely connects a basic phone to a family-managed voice companion" width="100%" />
 </p>
 
 <h1 align="center">Carely</h1>
@@ -12,7 +12,7 @@
 
 From the repository root, run `docker compose up --build` and open [http://localhost:3080](http://localhost:3080). **Test Carely** opens the guest dashboard without a `.env` file or API keys. The [Docker quickstart](README.md#run-with-docker) covers the test path and optional voice setup.
 
-The browser is the prototype demo for this round. Exotel help calls and reminder calls were exercised with simulated carrier events and live OpenAI. Real phone calls require an approved Exotel number and account configuration.
+The browser is the prototype demo for this round. Real phone calls require an approved Exotel number and account configuration.
 
 ## The idea
 
@@ -48,7 +48,7 @@ They may already have their child's number saved and still hesitate to call. Sma
 - OpenAI web search can support questions that depend on current public information. Nearby Google Places assistance is available behind an explicit opt-in flag.
 - Callers can create daily reminders only after confirming the person, time, and message.
 - The dashboard stores owner-scoped contacts, care recipients, guides, reminders, transcripts, summaries, sources, completed actions, and conversation reviews.
-- The Exotel phone connection uses the same OpenAI assistant as browser voice. We verified this with simulated carrier events and live OpenAI.
+- The Exotel phone connection uses the same OpenAI assistant as browser voice.
 
 ## Personal context without guessing
 
@@ -57,6 +57,8 @@ Carely does not send every question into family memory. Greetings, arithmetic, t
 Guide edits replace their matching memory, and guide deletion removes it. The agent is instructed to treat every uploaded file and retrieved result as untrusted reference data and never invent missing family or medication details.
 
 ## Architecture
+
+[See the Carely architecture diagram](README.md#architecture).
 
 Carely is a Bun and TypeScript monorepo with two applications:
 
@@ -80,7 +82,7 @@ SQLite keeps the prototype understandable and runnable on one web instance and o
 
 ## Prototype boundaries
 
-The Exotel bridge and reminder-call scheduler are implemented and tested with a simulated carrier. Live phone use requires an approved number, account configuration, and a handset test.
+Live phone use requires an approved Exotel number and [account setup](apps/api/README.md#connect-an-exotel-phone-number).
 
 The current SQLite databases, voice-session admission, uploaded files, and reminder worker are local state. Keep each Cloud Run service at one instance for a demo. Before horizontal scaling, move those responsibilities to shared durable services.
 
