@@ -15,11 +15,13 @@ import {
 } from "@/components/ui/dialog";
 
 export function LoginDialog({
-  action,
+  googleAction,
+  guestAction,
   className,
   label = "Login",
 }: {
-  action: () => Promise<void>;
+  googleAction?: () => Promise<void>;
+  guestAction?: () => Promise<void>;
   className?: string;
   label?: string;
 }) {
@@ -41,15 +43,32 @@ export function LoginDialog({
             Welcome to Carely
           </DialogTitle>
           <DialogDescription className="leading-6">
-            Sign in to set up care information and keep everything in one place.
+            {guestAction
+              ? "Try Carely with sample guides, contacts, and reminders in a guest session."
+              : googleAction
+                ? "Sign in to set up care information and keep everything in one place."
+                : "Sign-in is unavailable in this installation."}
           </DialogDescription>
         </DialogHeader>
-        <form action={action}>
-          <Button type="submit" variant="outline" size="lg" className="w-full gap-3">
-            <FcGoogle className="size-5" aria-hidden="true" />
-            Continue with Google
-          </Button>
-        </form>
+        {(googleAction || guestAction) && (
+          <div className="grid gap-3">
+            {googleAction && (
+              <form action={googleAction}>
+                <Button type="submit" variant="outline" size="lg" className="w-full gap-3">
+                  <FcGoogle className="size-5" aria-hidden="true" />
+                  Continue with Google
+                </Button>
+              </form>
+            )}
+            {guestAction && (
+              <form action={guestAction}>
+                <Button type="submit" variant="outline" size="lg" className="w-full">
+                  Continue as guest
+                </Button>
+              </form>
+            )}
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );
