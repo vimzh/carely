@@ -293,7 +293,7 @@
         line-height: 1.45;
       }
 
-      .twilio-step {
+      .voice-bridge {
         padding: 0.9rem 0.7rem;
         border: 2px solid var(--green-forest);
         border-radius: 999px;
@@ -309,25 +309,13 @@
         text-transform: uppercase;
       }
 
-      .twilio-step .flow-note { font-size: 0.78rem; }
+      .voice-bridge .flow-note { font-size: 0.78rem; }
 
       .agent-step {
         padding: clamp(1.4rem, 2.2vw, 2.2rem);
         border-radius: var(--radius-lg) var(--radius-lg) var(--radius-lg) 3.5rem;
         background: var(--green-forest);
         color: var(--warm-white);
-      }
-
-      .agent-step .flow-label,
-      .agent-step .flow-note { color: inherit; }
-
-      .agent-kicker {
-        display: block;
-        color: var(--lime);
-        font-size: 0.72rem;
-        font-weight: 700;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
       }
 
       .agent-title {
@@ -353,15 +341,8 @@
         background: rgb(255 249 251 / 0.08);
       }
 
-      .agent-module small,
       .agent-module strong,
       .agent-module span { display: block; }
-
-      .agent-module small {
-        color: var(--lime);
-        font-size: 0.65rem;
-        font-weight: 700;
-      }
 
       .agent-module strong {
         margin-top: 0.18rem;
@@ -379,16 +360,6 @@
         align-self: center;
         color: var(--lime);
         font-size: 1rem;
-      }
-
-      .tool-rail {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.4rem 0.65rem;
-        margin-top: 0.9rem;
-        color: var(--lime);
-        font-size: 0.7rem;
-        font-weight: 700;
       }
 
       .agent-foot {
@@ -512,7 +483,7 @@
           transform: rotate(90deg);
         }
 
-        .twilio-step {
+        .voice-bridge {
           width: 9rem;
           justify-self: center;
         }
@@ -557,8 +528,8 @@
           <div class="slide-shell">
             <div>
               <h1 id="slide-1-title">Okay, this is my parent’s phone.</h1>
-              <p class="lead">It has buttons. It makes calls. That’s all they need to access Gemini!</p>
-              <p class="plain-fact">No internet. No apps. No Gemini.</p>
+              <p class="lead">It has buttons. It makes calls. That’s all they need to reach Carely.</p>
+              <p class="plain-fact">No app or mobile data needed.</p>
             </div>
 
             <figure class="phone-photo">
@@ -589,8 +560,8 @@
 
         <section class="slide slide-four" id="slide-4" aria-labelledby="slide-4-title" hidden inert>
           <div class="slide-shell">
-            <h2 id="slide-4-title">A phone call becomes an agentic workflow.</h2>
-            <div class="call-flow" aria-label="A button phone connects through Twilio to Carely's agentic system">
+            <h2 id="slide-4-title">How Carely answers a phone call.</h2>
+            <div class="call-flow" aria-label="A button phone connects to Carely through Exotel">
               <figure class="phone-step">
                 <img src="/pitch/demo-assets/button-phone.png" alt="A classic button phone" />
                 <figcaption>
@@ -603,10 +574,10 @@
                 <path d="M2 12h56M49 3l9 9-9 9" />
               </svg>
 
-              <div class="twilio-step">
+              <div class="voice-bridge">
                 <span class="bridge-label">Voice bridge</span>
-                <span class="flow-label">Twilio</span>
-                <span class="flow-note">Moves audio in and out.</span>
+                <span class="flow-label">Exotel</span>
+                <span class="flow-note">Carries audio between the phone and Carely.</span>
               </div>
 
               <svg class="flow-arrow" viewBox="0 0 64 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -614,31 +585,24 @@
               </svg>
 
               <div class="agent-step">
-                <span class="agent-kicker">Google ADK · Gemini agents on Vertex AI</span>
-                <span class="agent-title">Carely’s agentic system</span>
-                <div class="agent-pipeline" aria-label="Gemini voice agent, ADK orchestration, and grounded tools">
+                <span class="agent-title">Carely’s voice assistant</span>
+                <div class="agent-pipeline" aria-label="How Carely listens, finds instructions, and responds">
                   <div class="agent-module">
-                    <small>Gemini Live</small>
-                    <strong>Voice agent</strong>
-                    <span>Hears the caller and understands the conversation.</span>
+                    <strong>OpenAI Realtime</strong>
+                    <span>Listens to the caller and speaks the answer.</span>
                   </div>
                   <span class="agent-arrow" aria-hidden="true">→</span>
                   <div class="agent-module">
-                    <small>Google ADK</small>
-                    <strong>Orchestrator</strong>
-                    <span>Reasons, keeps context, and chooses the right tool.</span>
+                    <strong>Guide lookup</strong>
+                    <span>Finds matching instructions in the family’s saved guides.</span>
                   </div>
                   <span class="agent-arrow" aria-hidden="true">→</span>
                   <div class="agent-module">
-                    <small>Grounded actions</small>
-                    <strong>Tools + memory</strong>
-                    <span>Retrieves family knowledge and acts only when confirmed.</span>
+                    <strong>Daily reminders</strong>
+                    <span>Saves a reminder after the caller confirms its details.</span>
                   </div>
                 </div>
-                <div class="tool-rail" aria-label="Available Carely tools">
-                  <span>Family memory</span><span>Safety guardrails</span><span>Reminders</span><span>Nearby help</span>
-                </div>
-                <p class="agent-foot">The live voice and text agents share the same grounded tools. Gemini turns the result into a natural spoken answer.</p>
+                <p class="agent-foot">The browser demo uses the same assistant. The phone flow was tested with a simulated connection.</p>
               </div>
             </div>
           </div>

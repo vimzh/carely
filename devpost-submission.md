@@ -1,5 +1,7 @@
 # Carely
 
+This draft describes the earlier Gemini and Twilio prototype. The current implementation is documented in the [hackathon overview](README.hackathon.md).
+
 ## One-line Summary
 
 Carely turns any basic phone into a calm, personalized elder-care companion while giving families a web dashboard for trusted guidance, reminders, and conversation review.

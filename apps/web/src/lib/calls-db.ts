@@ -17,10 +17,18 @@ export type CareStats = {
 };
 
 export function startVoiceCallRecord(ownerEmail: string, id = crypto.randomUUID()) {
-  database
-    .prepare("INSERT OR IGNORE INTO voice_calls (owner_email, id, started_at) VALUES (?, ?, ?)")
-    .run(ownerEmail, id, new Date().toISOString());
+  claimVoiceCallRecord(ownerEmail, id);
   return id;
+}
+
+export function claimVoiceCallRecord(ownerEmail: string, id: string) {
+  return database
+    .prepare("INSERT OR IGNORE INTO voice_calls (owner_email, id, started_at) VALUES (?, ?, ?)")
+    .run(ownerEmail, id, new Date().toISOString()).changes === 1;
+}
+
+export function isPhoneCallId(value: unknown): value is string {
+  return typeof value === "string" && /^exotel-[A-Za-z0-9_-]{1,90}$/.test(value);
 }
 
 export function finishVoiceCallRecord(ownerEmail: string, callId: string) {

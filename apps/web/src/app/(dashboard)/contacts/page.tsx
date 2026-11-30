@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 
 import { auth } from "@/auth";
 import { CareRecipientsManager } from "@/components/care-recipients-manager";
@@ -12,13 +13,7 @@ export default async function ContactsPage() {
   const ownerEmail = session?.user?.email?.trim().toLowerCase();
   if (!ownerEmail) redirect("/");
   const recipients = listCareRecipients(ownerEmail);
-  let memoryWarning: string | undefined;
-  try {
-    await syncPendingCareRecipientMemory(ownerEmail);
-  } catch (error) {
-    console.error("Could not synchronize care-recipient memory", error);
-    memoryWarning = "Carely could not update agent memory. Your saved profiles are still safe; try again shortly.";
-  }
+  after(() => syncPendingCareRecipientMemory(ownerEmail));
 
   return (
     <>
@@ -27,7 +22,7 @@ export default async function ContactsPage() {
         description="Manage the people Carely supports and trusted contacts for family reference."
       />
       <div className="flex flex-col gap-10">
-        <CareRecipientsManager initialRecipients={recipients} memoryWarning={memoryWarning} />
+        <CareRecipientsManager initialRecipients={recipients} />
         <ContactsManager initialContacts={listContacts(ownerEmail)} />
       </div>
     </>

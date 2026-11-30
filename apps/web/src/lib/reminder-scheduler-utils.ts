@@ -1,4 +1,4 @@
-// Pure scheduling and TwiML helpers kept independent from the SQLite runtime.
+// Scheduling helpers kept independent from the SQLite runtime.
 import type { ScheduledReminder } from "@/lib/reminders-db";
 
 function localDateTime(now: Date, timeZone: string) {
@@ -37,30 +37,4 @@ export function isReminderDue(reminder: Pick<ScheduledReminder, "time" | "timeZo
   if (!scheduled) return false;
   const current = localDateTime(now, reminder.timeZone);
   return current.hour === scheduled.hour && current.minute === scheduled.minute;
-}
-
-function escapeXml(value: string) {
-  return value.replace(/[<>&'"]/g, (character) => ({
-    "<": "&lt;",
-    ">": "&gt;",
-    "&": "&amp;",
-    "'": "&apos;",
-    '"': "&quot;",
-  })[character]!);
-}
-
-export function buildReminderTwiML(
-  reminder: Pick<ScheduledReminder, "title" | "context">,
-  deliveryId: string,
-  publicUrl: string | null,
-) {
-  const message = `Carely की तरफ से याद दिलाने के लिए फोन है: ${reminder.title}. ${reminder.context} पूरा होने पर हो गया कहिए। मदद चाहिए तो मदद कहिए।`;
-  const say = (value: string) => `<Say language="hi-IN">${escapeXml(value)}</Say>`;
-  if (!publicUrl) {
-    return `<Response>${say(message)}</Response>`;
-  }
-
-  const actionUrl = new URL("/api/reminders/reply", publicUrl);
-  actionUrl.searchParams.set("deliveryId", deliveryId);
-  return `<Response><Gather input="speech" language="hi-IN" action="${escapeXml(actionUrl.toString())}" method="POST" speechTimeout="auto" timeout="8">${say(message)}</Gather>${say("मुझे जवाब सुनाई नहीं दिया। मदद चाहिए तो Carely को दोबारा फोन कीजिए।")}</Response>`;
 }

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import type { TranscriptEntry } from './conversation-review'
 import { openAIKey } from './openai'
 
-export const BROWSER_VOICE_SAMPLE_RATE = 24_000
+export const VOICE_SAMPLE_RATE = 24_000
 export const OPENAI_REALTIME_MODEL = 'gpt-realtime-2.1'
 
 export type RealtimeTool = {
@@ -19,6 +19,7 @@ type RealtimeHandlers = {
   ready: () => void
   processing: () => void
   audio: (bytes: Uint8Array, item: AudioItem) => void
+  audioDone?: (itemId: string) => void
   interrupted: () => void
   transcript: (entry: TranscriptEntry) => void
   failed: (message: string) => void
@@ -52,7 +53,7 @@ export function realtimeSessionUpdate(instructions: string, tools: RealtimeTool[
       output_modalities: ['audio'],
       audio: {
         input: {
-          format: { type: 'audio/pcm', rate: BROWSER_VOICE_SAMPLE_RATE },
+          format: { type: 'audio/pcm', rate: VOICE_SAMPLE_RATE },
           transcription: { model: 'gpt-transcribe' },
           turn_detection: {
             type: 'semantic_vad',
@@ -61,7 +62,7 @@ export function realtimeSessionUpdate(instructions: string, tools: RealtimeTool[
             create_response: automaticReplies,
           },
         },
-        output: { format: { type: 'audio/pcm', rate: BROWSER_VOICE_SAMPLE_RATE }, voice: 'marin' },
+        output: { format: { type: 'audio/pcm', rate: VOICE_SAMPLE_RATE }, voice: 'marin' },
       },
       tools: tools.map(({ name, description, parameters }) => ({
         type: 'function', name, description, parameters,
@@ -77,6 +78,7 @@ export function openRealtimeVoice(
   handlers: RealtimeHandlers,
   options: {
     turnTool?: string
+    opening?: string
     connect?: (url: string, headers: Record<string, string>) => WebSocket
   } = {},
 ) {
@@ -163,6 +165,7 @@ export function openRealtimeVoice(
         if (ready) return
         ready = true
         clearTimeout(startup)
+        if (options.opening) send({ type: 'response.create', response: { instructions: options.opening, tool_choice: 'none' } })
         handlers.ready()
         break
       case 'response.output_audio.delta':
@@ -178,6 +181,9 @@ export function openRealtimeVoice(
           }
           handlers.audio(bytes, { id: event.item_id, contentIndex })
         }
+        break
+      case 'response.output_audio.done':
+        if (event.item_id) handlers.audioDone?.(event.item_id)
         break
       case 'input_audio_buffer.speech_started':
         speechGeneration += 1
@@ -216,14 +222,14 @@ export function openRealtimeVoice(
 
   return {
     append(audio: Uint8Array) {
-      if (ready && audio.length > 0 && audio.length <= BROWSER_VOICE_SAMPLE_RATE * 2) {
+      if (ready && audio.length > 0 && audio.length <= VOICE_SAMPLE_RATE * 2) {
         send({ type: 'input_audio_buffer.append', audio: Buffer.from(audio).toString('base64') })
       }
     },
     truncate(itemId: string, playedMs: number) {
       const item = audioItems.get(itemId)
       if (!item || !Number.isFinite(playedMs) || playedMs < 0) return
-      const durationMs = Math.floor(item.bytes * 1000 / (BROWSER_VOICE_SAMPLE_RATE * 2))
+      const durationMs = Math.floor(item.bytes * 1000 / (VOICE_SAMPLE_RATE * 2))
       audioItems.delete(itemId)
       send({
         type: 'conversation.item.truncate',
