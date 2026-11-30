@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 
 import { auth } from "@/auth";
 import { syncCareRecipientMemory } from "@/lib/care-recipient-memory";
@@ -90,9 +91,8 @@ export async function createCareRecipient(input: CareRecipientInput) {
   }
 
   try {
-    const recipient = { id: crypto.randomUUID(), ...validated };
-    const memoryHash = await syncCareRecipientMemory(email, recipient);
-    insertCareRecipient(email, validated, recipient.id, memoryHash);
+    const recipient = insertCareRecipient(email, validated);
+    after(() => syncCareRecipientMemory(email, recipient.id));
     revalidatePath("/contacts");
     return { ok: true as const, recipient };
   } catch (error) {
@@ -120,9 +120,8 @@ export async function updateCareRecipient(recipientId: string, input: CareRecipi
     if (!getCareRecipient(email, recipientId)) {
       return { ok: false as const, error: "Care recipient not found." };
     }
-    const recipient = { id: recipientId, ...validated };
-    const memoryHash = await syncCareRecipientMemory(email, recipient);
-    patchCareRecipient(email, recipientId, validated, memoryHash);
+    const recipient = patchCareRecipient(email, recipientId, validated);
+    after(() => syncCareRecipientMemory(email, recipient.id));
     revalidatePath("/contacts");
     return { ok: true as const, recipient };
   } catch (error) {

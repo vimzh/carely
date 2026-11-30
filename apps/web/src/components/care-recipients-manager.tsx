@@ -23,10 +23,8 @@ import type { CareRecipient, CareRecipientInput } from "@/lib/contact";
 
 export function CareRecipientsManager({
   initialRecipients,
-  memoryWarning,
 }: {
   initialRecipients: CareRecipient[];
-  memoryWarning?: string;
 }) {
   const [recipients, setRecipients] = useState(initialRecipients);
   const [name, setName] = useState("");
@@ -146,11 +144,6 @@ export function CareRecipientsManager({
           </DialogContent>
         </Dialog>
       </div>
-      {memoryWarning && (
-        <p className="mt-3 text-sm text-amber-700" role="status">
-          {memoryWarning}
-        </p>
-      )}
       <ul className="mt-4 grid gap-2" aria-label="People receiving care">
         {recipients.map((recipient) => (
           <li key={recipient.id}>

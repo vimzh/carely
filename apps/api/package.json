@@ -10,8 +10,7 @@
   "dependencies": {
     "@google/adk": "^2.0.0",
     "@google/genai": "^2.18.0",
-    "hono": "^4.13.2",
-    "twilio": "^6.1.0"
+    "hono": "^4.13.2"
   },
   "devDependencies": {
     "@types/bun": "1.4.0",

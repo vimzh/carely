@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 
 import { isAgentAuthorized } from "@/lib/agent-secret";
+import { isPhoneCallId } from "@/lib/calls-db";
 import { normalizeConversationCapture } from "@/lib/conversation-data";
 import { createConversationLog } from "@/lib/conversations-db";
 
@@ -22,7 +23,7 @@ export async function POST(request: Request) {
   if (
     !ownerEmail ||
     ownerEmail.length > 320 ||
-    !/^CA[A-Za-z0-9]{32}$/.test(callId) ||
+    !isPhoneCallId(callId) ||
     !capture ||
     capture.channel !== "phone"
   ) {
