@@ -6,13 +6,12 @@ services:
       - -e
       - |
         const { randomBytes } = require('node:crypto');
-        const { writeFileSync } = require('node:fs');
+        const { existsSync, readFileSync, renameSync, writeFileSync } = require('node:fs');
         for (const name of ['auth', 'agent']) {
-          try {
-            writeFileSync('/run/carely/' + name, randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o400 });
-          } catch (error) {
-            if (error.code !== 'EEXIST') throw error;
-          }
+          const path = '/run/carely/' + name;
+          if (existsSync(path) && /^[a-f0-9]{64}$/.test(readFileSync(path, 'utf8'))) continue;
+          writeFileSync(path + '.tmp', randomBytes(32).toString('hex'), { mode: 0o400 });
+          renameSync(path + '.tmp', path);
         }
     volumes:
       - runtime-secrets:/run/carely
@@ -43,6 +42,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
+      start_period: 15s
 
   web:
     build:
@@ -76,6 +76,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
+      start_period: 15s
 
 volumes:
   runtime-secrets:
