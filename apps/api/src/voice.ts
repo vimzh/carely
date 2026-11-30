@@ -1,27 +1,20 @@
-// Bridges browser PCM audio to the Google ADK live agent and streams audio back.
-import { LiveRequestQueue } from '@google/adk'
+// Manages the browser voice connection.
 import type { WSEvents, WSContext, WSMessageReceive } from 'hono/ws'
 
-import { collectConversationEvidence, sanitizeCallerFacingText, streamCarelyVoice } from './agent'
+import { browserVoiceInstruction, browserVoiceTools, GUIDE_LOOKUP_TOOL } from './browser-voice-tools'
 import type { ConversationAction, TranscriptEntry } from './conversation-review'
+import { currentGuideVersions } from './guide-knowledge'
+import { openRealtimeVoice } from './openai-realtime'
 
 type VoiceEvent =
   | { type: 'error'; message: string }
   | { type: 'interrupted' }
+  | { type: 'processing' }
   | { type: 'ready' }
+  | { type: 'audio_item'; id: string }
   | { type: 'sources'; sources: string[] }
   | { type: 'action'; action: ConversationAction }
   | { type: 'transcript'; entry: TranscriptEntry }
-  | { type: 'turn_complete' }
-
-type VoiceStreamHandlers = {
-  onAudio: (audio: Uint8Array, mimeType: string) => void
-  onAction: (action: ConversationAction) => void
-  onInterrupted: () => void
-  onSources: (sources: string[]) => void
-  onTranscript: (entry: TranscriptEntry) => void
-  onTurnComplete: () => void
-}
 
 const MAX_VOICE_TEST_MS = 5 * 60 * 1000
 
@@ -35,118 +28,81 @@ async function readAudio(data: WSMessageReceive) {
   return new Uint8Array(data)
 }
 
-export function mergeTranscription(current: string, next: string) {
-  if (!current || next.startsWith(current)) return next
-  if (!next || current.startsWith(next) || current.endsWith(next)) return current
-  const separator = /[\p{L}\p{N}]$/u.test(current) && /^[\p{L}\p{N}]/u.test(next) ? ' ' : ''
-  return `${current}${separator}${next}`
-}
-
-export async function pumpCarelyVoice(
-  sessionId: string,
-  ownerEmail: string,
-  queue: LiveRequestQueue,
-  signal: AbortSignal,
-  handlers: VoiceStreamHandlers,
-) {
-  const sources = new Set<string>()
-  const actions: ConversationAction[] = []
-  let inputTranscript = ''
-  let outputTranscript = ''
-  for await (const event of streamCarelyVoice(sessionId, ownerEmail, queue, signal)) {
-    if (event.errorCode) throw new Error(event.errorMessage || event.errorCode)
-    if (event.interrupted) {
-      outputTranscript = ''
-      handlers.onInterrupted()
-    }
-    const previousSourceCount = sources.size
-    const previousActionCount = actions.length
-    collectConversationEvidence(event, sources, actions)
-    if (sources.size > previousSourceCount) handlers.onSources([...sources])
-    for (const action of actions.slice(previousActionCount)) handlers.onAction(action)
-    const inputText = event.inputTranscription?.text ?? ''
-    const outputText = event.outputTranscription?.text ?? ''
-    inputTranscript = mergeTranscription(inputTranscript, inputText)
-    if (!event.interrupted) outputTranscript = mergeTranscription(outputTranscript, outputText)
-    if (event.inputTranscription?.finished && inputTranscript.trim()) {
-      handlers.onTranscript({ role: 'user', text: inputTranscript.trim() })
-      inputTranscript = ''
-    }
-    if (event.outputTranscription?.finished && outputTranscript.trim()) {
-      handlers.onTranscript({ role: 'assistant', text: sanitizeCallerFacingText(outputTranscript) })
-      outputTranscript = ''
-    }
-
-    for (const part of event.content?.parts ?? []) {
-      const audio = part.inlineData
-      if (!audio?.data || !audio.mimeType?.startsWith('audio/')) continue
-      const bytes = typeof audio.data === 'string'
-        ? Uint8Array.from(Buffer.from(audio.data, 'base64'))
-        : audio.data
-      handlers.onAudio(bytes, audio.mimeType)
-    }
-
-    if (event.turnComplete) {
-      if (inputTranscript.trim()) handlers.onTranscript({ role: 'user', text: inputTranscript.trim() })
-      if (outputTranscript.trim()) handlers.onTranscript({ role: 'assistant', text: sanitizeCallerFacingText(outputTranscript) })
-      inputTranscript = ''
-      outputTranscript = ''
-      handlers.onTurnComplete()
-    }
-  }
-}
-
-export function createVoiceSocketEvents(sessionId: string, ownerEmail: string, onDone: () => void): WSEvents {
-  const queue = new LiveRequestQueue()
-  const controller = new AbortController()
+export function createVoiceSocketEvents(ownerEmail: string): WSEvents {
+  let realtime: ReturnType<typeof openRealtimeVoice> | undefined
   let timeout: ReturnType<typeof setTimeout> | undefined
+  let currentItem = ''
+  let closed = false
+  const sources = new Set<string>()
+
+  function cleanup() {
+    if (closed) return
+    closed = true
+    clearTimeout(timeout)
+    realtime?.close()
+  }
 
   return {
-    onOpen(_event, ws) {
-      sendEvent(ws, { type: 'ready' })
+    async onOpen(_event, ws) {
+      const fail = (message: string) => {
+        sendEvent(ws, { type: 'error', message })
+        cleanup()
+        ws.close(1011, 'Voice session ended')
+      }
       timeout = setTimeout(() => {
-        sendEvent(ws, { type: 'error', message: 'Voice tests stop after five minutes to control usage.' })
-        controller.abort()
-        queue.close()
-        ws.close(1000, 'Voice test limit reached')
+        fail('Voice tests stop after five minutes to control usage.')
       }, MAX_VOICE_TEST_MS)
-
-      void (async () => {
-        try {
-          await pumpCarelyVoice(sessionId, ownerEmail, queue, controller.signal, {
-            onAudio: (audio) => ws.send(new Uint8Array(audio)),
-            onAction: (action) => sendEvent(ws, { type: 'action', action }),
-            onInterrupted: () => sendEvent(ws, { type: 'interrupted' }),
-            onSources: (sources) => sendEvent(ws, { type: 'sources', sources }),
-            onTranscript: (entry) => sendEvent(ws, { type: 'transcript', entry }),
-            onTurnComplete: () => sendEvent(ws, { type: 'turn_complete' }),
-          })
-        } catch (error) {
-          console.error('Carely voice session failed', error instanceof Error ? error.message : String(error))
-          sendEvent(ws, { type: 'error', message: 'The voice call stopped. Please try again.' })
-          ws.close(1011, 'Voice session failed')
-        }
-      })()
+      try {
+        const guides = await currentGuideVersions(ownerEmail).catch(() => [])
+        if (closed) return
+        realtime = openRealtimeVoice(ownerEmail, browserVoiceInstruction(guides), browserVoiceTools(
+          ownerEmail, (action) => sendEvent(ws, { type: 'action', action }),
+          (found) => {
+            for (const source of found) {
+              if (sources.size >= 10) break
+              sources.add(source)
+            }
+            if (sources.size) sendEvent(ws, { type: 'sources', sources: [...sources] })
+          },
+        ), {
+          ready: () => sendEvent(ws, { type: 'ready' }),
+          processing: () => sendEvent(ws, { type: 'processing' }),
+          audio: (audio, item) => {
+            if (ws.readyState !== 1) return
+            if (currentItem !== item.id) {
+              currentItem = item.id
+              sendEvent(ws, { type: 'audio_item', id: item.id })
+            }
+            ws.send(new Uint8Array(audio))
+          },
+          interrupted: () => sendEvent(ws, { type: 'interrupted' }),
+          transcript: (entry) => sendEvent(ws, { type: 'transcript', entry }),
+          failed: fail,
+        }, { turnTool: GUIDE_LOOKUP_TOOL })
+      } catch (error) {
+        console.error('Browser voice setup failed', error instanceof Error ? error.message : String(error))
+        fail('Carely could not start the voice session.')
+      }
     },
     async onMessage(event) {
+      if (closed) return
+      if (typeof event.data === 'string') {
+        try {
+          const message: unknown = JSON.parse(event.data)
+          if (!message || typeof message !== 'object') return
+          const { type, id, playedMs } = message as Record<string, unknown>
+          if (type === 'audio_interrupted' && typeof id === 'string' && typeof playedMs === 'number') {
+            realtime?.truncate(id, playedMs)
+          }
+        } catch {
+          // Browser control messages are optional and malformed messages are ignored.
+        }
+        return
+      }
       const audio = await readAudio(event.data)
-      if (!audio?.byteLength || controller.signal.aborted) return
-      queue.sendRealtime({
-        data: Buffer.from(audio).toString('base64'),
-        mimeType: 'audio/pcm;rate=16000',
-      })
+      if (!closed && audio) realtime?.append(audio)
     },
-    onClose() {
-      if (timeout) clearTimeout(timeout)
-      controller.abort()
-      queue.close()
-      onDone()
-    },
-    onError() {
-      if (timeout) clearTimeout(timeout)
-      controller.abort()
-      queue.close()
-      onDone()
-    },
+    onClose: cleanup,
+    onError: cleanup,
   }
 }

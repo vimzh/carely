@@ -14,6 +14,7 @@ import {
   type GuideAttachmentUpload,
 } from "@/lib/guides-db";
 import { normalizeGuideMimeType, parseGuideFiles, parseGuideInput, type GuideInput } from "@/lib/guides";
+import { guideVersion } from "@/lib/guide-version";
 
 const apiUrl = (process.env.CARELY_API_URL ?? "http://localhost:3001").replace(/\/$/, "");
 
@@ -23,8 +24,24 @@ async function ownerEmail() {
 }
 
 async function attachmentsFrom(formData: FormData) {
+  const files = parseGuideFiles(formData);
+  const video = files.find((file) => normalizeGuideMimeType(file.type).startsWith("video/"));
+  if (video) {
+    const request = new FormData();
+    request.set("video", new File([video], video.name, { type: normalizeGuideMimeType(video.type) }));
+    const response = await fetch(`${apiUrl}/context/guide/video`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${requireAgentSecret()}` },
+      body: request,
+      signal: AbortSignal.timeout(25_000),
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => null) as { error?: string } | null;
+      throw new Error(body?.error ?? "Could not validate the guide video.");
+    }
+  }
   return Promise.all(
-    parseGuideFiles(formData).map(async (file) => ({
+    files.map(async (file) => ({
       name: file.name,
       mimeType: normalizeGuideMimeType(file.type),
       size: file.size,
@@ -49,10 +66,10 @@ export async function createGuide(formData: FormData) {
 
   try {
     const guideId = crypto.randomUUID();
-    await syncGuideContext(email, guideId, guideData.input, guideData.attachments);
     const guide = insertGuide(email, guideData.input, guideData.attachments, guideId);
+    const indexingWarning = await syncSavedGuide(email, guideId);
     revalidatePath("/guides");
-    return { ok: true as const, guide };
+    return { ok: true as const, guide, indexingWarning };
   } catch (error) {
     console.error("Could not add guide", error);
     return {
@@ -79,16 +96,11 @@ export async function updateGuide(guideId: string, formData: FormData) {
 
   try {
     if (!getGuide(email, guideId)) return { ok: false as const, error: "Guide not found." };
-    await syncGuideContext(
-      email,
-      guideId,
-      guideData.input,
-      [...listGuideAttachmentUploads(email, guideId), ...guideData.attachments],
-    );
     const guide = patchGuide(email, guideId, guideData.input, guideData.attachments);
+    const indexingWarning = await syncSavedGuide(email, guideId);
     revalidatePath("/guides");
     revalidatePath(`/guides/${guideId}`);
-    return { ok: true as const, guide };
+    return { ok: true as const, guide, indexingWarning };
   } catch (error) {
     console.error("Could not update guide", error);
     return {
@@ -105,8 +117,8 @@ export async function deleteGuide(guideId: string) {
 
   try {
     if (!getGuide(email, guideId)) return { ok: false as const, error: "Guide not found." };
-    await deleteGuideContext(email, guideId);
     removeGuide(email, guideId);
+    await deleteGuideContext(email, guideId).catch((error) => console.error("Could not clean up the guide index", error));
     revalidatePath("/guides");
     revalidatePath(`/guides/${guideId}`);
     return { ok: true as const };
@@ -127,21 +139,15 @@ export async function deleteGuideAttachment(guideId: string, attachmentId: strin
   try {
     const guide = getGuide(email, guideId);
     if (!guide) return { ok: false as const, error: "Guide not found." };
-    const attachments = listGuideAttachmentUploads(email, guideId);
-    if (!attachments.some((attachment) => attachment.id === attachmentId)) {
+    if (!guide.attachments.some((attachment) => attachment.id === attachmentId)) {
       return { ok: false as const, error: "Attachment not found." };
     }
 
-    await syncGuideContext(
-      email,
-      guideId,
-      { title: guide.title, note: guide.note, context: guide.context },
-      attachments.filter((attachment) => attachment.id !== attachmentId),
-    );
     removeGuideAttachment(email, guideId, attachmentId);
+    const indexingWarning = await syncSavedGuide(email, guideId);
     revalidatePath("/guides");
     revalidatePath(`/guides/${guideId}`);
-    return { ok: true as const };
+    return { ok: true as const, indexingWarning };
   } catch (error) {
     console.error("Could not delete guide attachment", error);
     return {
@@ -158,15 +164,58 @@ async function guideDataFrom(formData: FormData) {
   };
 }
 
+export async function prepareGuideForVoice(guideId: string) {
+  const email = await ownerEmail();
+  if (!email) return { ok: false as const, error: "You must be signed in." };
+  const error = await syncSavedGuide(email, guideId);
+  if (error) return { ok: false as const, error };
+  revalidatePath(`/guides/${guideId}`);
+  return { ok: true as const };
+}
+
+export async function isGuideReadyForVoice(guideId: string) {
+  const email = await ownerEmail();
+  const guide = email && getGuide(email, guideId);
+  if (!email || !guide) return false;
+  try {
+    const url = new URL(`${apiUrl}/context/guide/status`);
+    url.searchParams.set("ownerEmail", email);
+    const response = await fetch(url, {
+      headers: { authorization: `Bearer ${requireAgentSecret()}` },
+      signal: AbortSignal.timeout(3500),
+      cache: "no-store",
+    });
+    if (!response.ok) return false;
+    const body = await response.json() as { versions?: Array<{ id: string; revision: string }> };
+    const current = guideVersion(guide);
+    return body.versions?.some(({ id, revision }) => id === guideId && revision === current.revision) ?? false;
+  } catch {
+    return false;
+  }
+}
+
+async function syncSavedGuide(email: string, guideId: string) {
+  const guide = getGuide(email, guideId);
+  if (!guide) return "Guide not found.";
+  try {
+    await syncGuideContext(email, guideId, guideVersion(guide).revision, guide, listGuideAttachmentUploads(email, guideId));
+  } catch (error) {
+    console.error("Could not prepare guide for voice", error instanceof Error ? error.message : String(error));
+    return error instanceof Error ? error.message : "Could not prepare this guide for voice.";
+  }
+}
+
 async function syncGuideContext(
   ownerEmail: string,
   guideId: string,
+  revision: string,
   input: GuideInput,
   attachments: GuideAttachmentUpload[],
 ) {
   const form = new FormData();
   form.set("ownerEmail", ownerEmail);
   form.set("contextKey", guideId);
+  form.set("revision", revision);
   form.set("title", input.title);
   form.set("note", input.note);
   form.set("text", input.context);
@@ -189,6 +238,7 @@ async function syncGuideContext(
     method: "POST",
     headers: { authorization: `Bearer ${requireAgentSecret()}` },
     body: form,
+    signal: AbortSignal.timeout(190_000),
   });
   if (response.ok) return;
   const body = await response.json().catch(() => null);
@@ -205,6 +255,7 @@ async function deleteGuideContext(ownerEmail: string, guideId: string) {
   const response = await fetch(url, {
     method: "DELETE",
     headers: { authorization: `Bearer ${requireAgentSecret()}` },
+    signal: AbortSignal.timeout(30_000),
   });
   if (!response.ok) throw new Error(`Carely API returned ${response.status}.`);
 }

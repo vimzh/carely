@@ -81,19 +81,22 @@ export async function startVoiceCall() {
       body: JSON.stringify({ ownerEmail }),
     });
     if (!response.ok) return { ok: false as const, error: await responseError(response) };
-    const body = await response.json() as { sessionId?: unknown };
-    if (typeof body.sessionId !== "string") throw new Error("Carely API returned no voice session.");
+    const body = await response.json() as { sessionId?: unknown; inputSampleRate?: unknown };
+    if (typeof body.sessionId !== "string" || body.inputSampleRate !== 24_000) {
+      throw new Error("Carely API returned invalid voice settings.");
+    }
 
     const callId = startVoiceCallRecord(ownerEmail);
     const websocketUrl = publicApiUrl.replace(/^http/, "ws");
     return {
       ok: true as const,
       callId,
+      inputSampleRate: body.inputSampleRate,
       websocketUrl: `${websocketUrl}/agent/voice?sessionId=${encodeURIComponent(body.sessionId)}`,
     };
   } catch (error) {
     console.error("Could not start Carely voice session", error);
-    return { ok: false as const, error: "Voice reminder actions are not configured." };
+    return { ok: false as const, error: "Could not start voice mode. Check that the Carely API is running." };
   }
 }
 

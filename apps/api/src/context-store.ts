@@ -7,7 +7,8 @@ import { createFamilyContextSearchPrompt, createGuideVideoContextPrompt, createI
 
 const CONTEXT_MODEL = 'gemini-3.5-flash-lite'
 
-const ai = createGeminiDeveloperClient()
+let gemini: ReturnType<typeof createGeminiDeveloperClient> | undefined
+const ai = () => gemini ??= createGeminiDeveloperClient()
 // ponytail: process-local creation lock; persist store IDs before horizontally scaling the API.
 const storeNamePromises = new Map<string, Promise<string>>()
 
@@ -41,12 +42,12 @@ export function familyStoreDisplayName(ownerEmail: string) {
 }
 
 async function resolveStoreName(displayName: string) {
-  const stores = await ai.fileSearchStores.list()
+  const stores = await ai().fileSearchStores.list()
   for await (const store of stores) {
     if (store.displayName === displayName && store.name) return store.name
   }
 
-  const store = await ai.fileSearchStores.create({
+  const store = await ai().fileSearchStores.create({
     config: {
       displayName,
       embeddingModel: 'models/gemini-embedding-2',
@@ -106,7 +107,7 @@ async function uploadContextDocument(ownerEmail: string, input: {
   sourceType: ContextSourceType
 }) {
   const storeName = await getStoreName(ownerEmail)
-  let operation = await ai.fileSearchStores.uploadToFileSearchStore({
+  let operation = await ai().fileSearchStores.uploadToFileSearchStore({
     fileSearchStoreName: storeName,
     file: input.content,
     config: {
@@ -123,7 +124,7 @@ async function uploadContextDocument(ownerEmail: string, input: {
 
   for (let attempt = 0; !operation.done && !operation.response?.documentName && attempt < 120; attempt += 1) {
     await Bun.sleep(1000)
-    operation = await ai.operations.get({ operation })
+    operation = await ai().operations.get({ operation })
   }
 
   if (!operation.done && !operation.response?.documentName) throw new Error('Gemini File Search ingestion timed out')
@@ -138,17 +139,17 @@ function metadataValue(document: { customMetadata?: Array<{ key?: string; string
 
 async function deleteContextDocuments(ownerEmail: string, contextKey: string, keepDocumentNames = new Set<string>()) {
   const storeName = await getStoreName(ownerEmail)
-  const documents = await ai.fileSearchStores.documents.list({ parent: storeName })
+  const documents = await ai().fileSearchStores.documents.list({ parent: storeName })
   for await (const document of documents) {
     if (!document.name || keepDocumentNames.has(document.name)) continue
     if (metadataValue(document, 'context_key') !== contextKey) continue
-    await ai.fileSearchStores.documents.delete({ name: document.name, config: { force: true } })
+    await ai().fileSearchStores.documents.delete({ name: document.name, config: { force: true } })
   }
 }
 
 async function deleteDocumentsByName(documentNames: string[]) {
   const results = await Promise.allSettled(
-    documentNames.map((name) => ai.fileSearchStores.documents.delete({ name, config: { force: true } })),
+    documentNames.map((name) => ai().fileSearchStores.documents.delete({ name, config: { force: true } })),
   )
   const failed = results.filter((result) => result.status === 'rejected')
   if (failed.length) console.error(`Could not clean up ${failed.length} incomplete guide-memory document(s)`)
@@ -287,7 +288,7 @@ async function extractMediaContext(content: Blob, mimeType: string, sourceType: 
     sourceType === 'audio'
       ? ({ type: 'audio', data, mime_type: mimeType } as const)
       : ({ type: 'video', data, mime_type: mimeType } as const)
-  const interaction = await ai.interactions.create({
+  const interaction = await ai().interactions.create({
     model: CONTEXT_MODEL,
     input: [
       {
@@ -305,7 +306,7 @@ async function extractMediaContext(content: Blob, mimeType: string, sourceType: 
 
 async function extractImageContext(content: Blob, mimeType: string, writtenContext: string) {
   const data = Buffer.from(await content.arrayBuffer()).toString('base64')
-  const interaction = await ai.interactions.create({
+  const interaction = await ai().interactions.create({
     model: CONTEXT_MODEL,
     input: [
       { type: 'text', text: createImageContextPrompt(writtenContext) },
@@ -319,20 +320,20 @@ async function extractImageContext(content: Blob, mimeType: string, writtenConte
 }
 
 async function extractGuideVideoContext(content: Blob, mimeType: string, writtenContext: string) {
-  let video = await ai.files.upload({ file: content, config: { mimeType } })
+  let video = await ai().files.upload({ file: content, config: { mimeType } })
   if (!video.name) throw new Error('Gemini uploaded the guide video without a file name')
   const videoName = video.name
 
   try {
     for (let attempt = 0; video.state === 'PROCESSING' && attempt < 120; attempt += 1) {
       await Bun.sleep(1000)
-      video = await ai.files.get({ name: videoName })
+      video = await ai().files.get({ name: videoName })
     }
     if (video.state === 'PROCESSING') throw new Error('Gemini guide video processing timed out')
     if (video.state === 'FAILED') throw new Error(`Gemini guide video processing failed: ${video.error?.message ?? 'unknown error'}`)
     if (!video.uri) throw new Error('Gemini returned no URI for the guide video')
 
-    const interaction = await ai.interactions.create({
+    const interaction = await ai().interactions.create({
       model: CONTEXT_MODEL,
       input: [
         { type: 'text', text: createGuideVideoContextPrompt(writtenContext) },
@@ -344,13 +345,13 @@ async function extractGuideVideoContext(content: Blob, mimeType: string, written
     if (!text) throw new Error('Gemini returned no context for the guide video')
     return text
   } finally {
-    await ai.files.delete({ name: videoName })
+    await ai().files.delete({ name: videoName })
   }
 }
 
 export async function searchFamilyContext(ownerEmail: string, query: string) {
   const storeName = await getStoreName(ownerEmail)
-  const interaction = await ai.interactions.create({
+  const interaction = await ai().interactions.create({
     model: CONTEXT_MODEL,
     input: createFamilyContextSearchPrompt(query),
     tools: [{ type: 'file_search', file_search_store_names: [storeName], top_k: 3 }],
@@ -384,7 +385,7 @@ export async function searchFamilyContext(ownerEmail: string, query: string) {
 
 export async function listFamilyContext(ownerEmail: string) {
   const storeName = await getStoreName(ownerEmail)
-  const documents = await ai.fileSearchStores.documents.list({ parent: storeName })
+  const documents = await ai().fileSearchStores.documents.list({ parent: storeName })
   const results = []
 
   for await (const document of documents) {

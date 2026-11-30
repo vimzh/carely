@@ -318,7 +318,13 @@ export function ConversationLog({ fullPage = false, conversations }: Conversatio
                 <div>
                   <p className="text-sm font-semibold">Grounded in</p>
                   <ul className="mt-2 space-y-1 text-sm leading-6 text-muted-foreground">
-                    {transcriptConversation.sources.map((source) => <li key={source}>{source}</li>)}
+                    {transcriptConversation.sources.map((source) => (
+                      <li key={source}>
+                        {/^https?:\/\/[^\s]+$/i.test(source) ? (
+                          <a href={source} target="_blank" rel="noreferrer" className="break-all underline">{source}</a>
+                        ) : source}
+                      </li>
+                    ))}
                   </ul>
                 </div>
               )}

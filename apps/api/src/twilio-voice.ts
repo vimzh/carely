@@ -2,10 +2,10 @@
 import { LiveRequestQueue } from '@google/adk'
 import type { WSEvents, WSContext, WSMessageReceive } from 'hono/ws'
 
+import { collectConversationEvidence, sanitizeCallerFacingText, streamCarelyVoice } from './agent'
 import { reviewConversation, type ConversationAction, type TranscriptEntry } from './conversation-review'
 import { pcmSampleRate, pcmToTwilioMuLaw8k, twilioMuLawToPcm16k } from './telephony-audio'
 import { deleteTwilioCallSession, finishTwilioCall, readTwilioCallSession } from './twilio'
-import { pumpCarelyVoice } from './voice'
 
 type TwilioMessage = {
   event?: unknown
@@ -15,6 +15,76 @@ type TwilioMessage = {
     customParameters?: { sessionId?: unknown }
     mediaFormat?: { channels?: unknown; encoding?: unknown; sampleRate?: unknown }
     streamSid?: unknown
+  }
+}
+
+type VoiceStreamHandlers = {
+  onAudio: (audio: Uint8Array, mimeType: string) => void
+  onAction: (action: ConversationAction) => void
+  onInterrupted: () => void
+  onSources: (sources: string[]) => void
+  onTranscript: (entry: TranscriptEntry) => void
+  onTurnComplete: () => void
+}
+
+export function mergeTranscription(current: string, next: string) {
+  if (!current || next.startsWith(current)) return next
+  if (!next || current.startsWith(next) || current.endsWith(next)) return current
+  const separator = /[\p{L}\p{N}]$/u.test(current) && /^[\p{L}\p{N}]/u.test(next) ? ' ' : ''
+  return `${current}${separator}${next}`
+}
+
+async function pumpCarelyVoice(
+  sessionId: string,
+  ownerEmail: string,
+  queue: LiveRequestQueue,
+  signal: AbortSignal,
+  handlers: VoiceStreamHandlers,
+) {
+  const sources = new Set<string>()
+  const actions: ConversationAction[] = []
+  let inputTranscript = ''
+  let outputTranscript = ''
+  for await (const event of streamCarelyVoice(sessionId, ownerEmail, queue, signal)) {
+    if (event.errorCode) throw new Error(event.errorMessage || event.errorCode)
+    if (event.interrupted) {
+      outputTranscript = ''
+      handlers.onInterrupted()
+    }
+    const previousSourceCount = sources.size
+    const previousActionCount = actions.length
+    collectConversationEvidence(event, sources, actions)
+    if (sources.size > previousSourceCount) handlers.onSources([...sources])
+    for (const action of actions.slice(previousActionCount)) handlers.onAction(action)
+    const inputText = event.inputTranscription?.text ?? ''
+    const outputText = event.outputTranscription?.text ?? ''
+    inputTranscript = mergeTranscription(inputTranscript, inputText)
+    if (!event.interrupted) outputTranscript = mergeTranscription(outputTranscript, outputText)
+    if (event.inputTranscription?.finished && inputTranscript.trim()) {
+      handlers.onTranscript({ role: 'user', text: inputTranscript.trim() })
+      inputTranscript = ''
+    }
+    if (event.outputTranscription?.finished && outputTranscript.trim()) {
+      handlers.onTranscript({ role: 'assistant', text: sanitizeCallerFacingText(outputTranscript) })
+      outputTranscript = ''
+    }
+
+    for (const part of event.content?.parts ?? []) {
+      const audio = part.inlineData
+      if (!audio?.data || !audio.mimeType?.startsWith('audio/')) continue
+      const bytes = typeof audio.data === 'string'
+        ? Uint8Array.from(Buffer.from(audio.data, 'base64'))
+        : audio.data
+      handlers.onAudio(bytes, audio.mimeType)
+    }
+
+    if (event.turnComplete) {
+      if (inputTranscript.trim()) handlers.onTranscript({ role: 'user', text: inputTranscript.trim() })
+      if (outputTranscript.trim()) handlers.onTranscript({ role: 'assistant', text: sanitizeCallerFacingText(outputTranscript) })
+      inputTranscript = ''
+      outputTranscript = ''
+      handlers.onTurnComplete()
+    }
   }
 }
 
