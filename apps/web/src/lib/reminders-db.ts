@@ -187,28 +187,44 @@ export function claimReminderCall(ownerEmail: string, reminderId: string, localD
   return result.changes === 1 ? id : null;
 }
 
-export function finishReminderCall(
+export type ExotelReminderStatus = "queued" | "answered" | "completed" | "failed" | "busy" | "no-answer";
+
+export function updateExotelReminderStatus(
   callId: string,
-  status: "called" | "failed",
+  status: ExotelReminderStatus,
   providerCallId: string | null,
-  error: string | null,
+  error: string | null = null,
 ) {
-  database.prepare(`
+  // Updates from the carrier can arrive before the response to our dialing request.
+  const from = status === "queued" || !providerCallId ? ["calling"] : ["calling", "queued", "answered"];
+  return database.prepare(`
     UPDATE reminder_calls
-    SET status = ?, provider_call_id = ?, error = ?, updated_at = ?
-    WHERE id = ?
-  `).run(status, providerCallId, error, new Date().toISOString(), callId);
+    SET status = ?, provider_call_id = COALESCE(provider_call_id, ?), error = ?, updated_at = ?
+    WHERE id = ? AND (provider_call_id IS NULL OR provider_call_id = ?)
+      AND (status IN (${from.map(() => "?").join(", ")})
+        OR (status = 'failed' AND provider_call_id IS NULL AND ? IS NOT NULL))
+  `).run(status, providerCallId, error, new Date().toISOString(), callId, providerCallId, ...from, providerCallId).changes === 1;
+}
+
+export function isReminderDeliveryId(value: unknown): value is string {
+  return typeof value === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
 }
 
 export function getReminderCall(callId: string) {
   return database
     .prepare(`
-      SELECT c.id, c.owner_email, c.reminder_id, r.title, r.context
+      SELECT c.id, c.owner_email, c.reminder_id, c.status, c.provider_call_id, c.created_at, r.title, r.context,
+        COALESCE(NULLIF(cr.phone, ''), contacts.phone, '') AS phone
       FROM reminder_calls c
       JOIN reminders r ON r.owner_email = c.owner_email AND r.id = c.reminder_id
+      LEFT JOIN care_recipients cr ON cr.owner_email = r.owner_email AND cr.id = r.recipient_id
+      LEFT JOIN contacts ON contacts.owner_email = r.owner_email AND contacts.id = r.contact_id
       WHERE c.id = ?
     `)
-    .get(callId) as { id: string; owner_email: string; reminder_id: string; title: string; context: string } | null;
+    .get(callId) as {
+      id: string; owner_email: string; reminder_id: string; status: string; provider_call_id: string | null;
+      created_at: string; title: string; context: string; phone: string;
+    } | null;
 }
 
 export function saveReminderCallResponse(callId: string, response: string) {

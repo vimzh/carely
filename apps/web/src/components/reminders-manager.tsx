@@ -194,7 +194,7 @@ export function RemindersManager({
           <p className="leading-6 text-muted-foreground">
             {callingConfigured
               ? "Carely will call each selected contact at the saved time."
-              : "Reminders save now. Add Twilio settings and a phone number in Contacts before placing calls."}
+              : "You can save reminders here. Phone calls are unavailable for this account."}
           </p>
         </div>
       </section>

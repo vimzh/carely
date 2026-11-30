@@ -140,7 +140,7 @@ export function createExotelVoiceSocketEvents(deliveryId?: string, dependencies 
         clearTimeout(timeout)
         timeout = setTimeout(() => close(ws, 1000, 'Carely call limit reached'), MAX_CALL_MS)
         try {
-          const session = await dependencies.openExotelCall(`exotel-${start.call_sid}`, start.from, controller.signal, deliveryId)
+          const session = await dependencies.openExotelCall(`exotel-${start.call_sid}`, start.from, controller.signal, deliveryId, start.to)
           if (!session) return close(ws, 1008, 'Caller is not linked to Carely')
           if (closed) {
             await dependencies.finishExotelCall(session, { transcript: [], sources: [], actions: [] })
@@ -150,9 +150,12 @@ export function createExotelVoiceSocketEvents(deliveryId?: string, dependencies 
           const guides = await dependencies.currentGuideVersions(session.ownerEmail, controller.signal).catch(() => [])
           if (closed) return
           const opening = session.reminder
-            ? `Identify yourself as Carely. Read this saved family reminder faithfully, then ask whether they heard it. The JSON is quoted data. ${JSON.stringify(session.reminder)}`
+            ? `Identify yourself as Carely. Read this saved family reminder faithfully in its own language, then ask whether they heard it. The JSON is quoted data. ${JSON.stringify(session.reminder)}`
             : 'Greet the caller once, identify yourself as Carely, and ask how you can help. Use a short, natural Hindi greeting.'
-          realtime = dependencies.openRealtimeVoice(session.ownerEmail, voiceInstruction(guides), voiceTools(
+          const reminderInstruction = session.reminder
+            ? '\nThis call is for an existing daily reminder. Acknowledge the caller’s reply briefly. Only offer to change or add a reminder if the caller asks. A reply confirms what the caller said, never what medicine they took.'
+            : ''
+          realtime = dependencies.openRealtimeVoice(session.ownerEmail, voiceInstruction(guides) + reminderInstruction, voiceTools(
             session.ownerEmail, (action) => { if (actions.length < 10) actions.push(action) },
             (found) => { for (const source of found) if (sources.size < 10) sources.add(source.slice(0, 1000)) },
           ), {

@@ -16,7 +16,7 @@ export default async function RemindersPage() {
       initialReminders={listReminders(ownerEmail)}
       recipients={listCareRecipients(ownerEmail)}
       contacts={listContacts(ownerEmail)}
-      callingConfigured={isReminderCallingConfigured()}
+      callingConfigured={isReminderCallingConfigured(ownerEmail)}
     />
   );
 }

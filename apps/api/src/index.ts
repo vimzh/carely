@@ -111,13 +111,15 @@ export const app = new Hono()
 
 app.get('/', (c) => c.json({ name: 'carely-api' }))
 app.get('/health', (c) => c.json({ status: 'ok' }))
-app.get('/telephony/exotel/media', (c) => {
+app.get('/telephony/exotel/media/:deliveryId?', (c) => {
   if (!process.env.EXOTEL_ACCOUNT_SID || !process.env.EXOTEL_STREAM_SECRET || !process.env.CARELY_AGENT_SECRET || !openAIKey()) {
     return c.json({ error: 'Exotel calling is not configured' }, 503)
   }
   if (!validExotelStreamAuth(c.req.header('authorization'))) return c.json({ error: 'Unauthorized' }, 401)
   if (c.req.header('upgrade')?.toLowerCase() !== 'websocket') return c.json({ error: 'A WebSocket connection is required' }, 426)
-  return upgradeWebSocket(c, createExotelVoiceSocketEvents())
+  const deliveryId = c.req.param('deliveryId')
+  if (deliveryId && !/^[a-f0-9-]{36}$/i.test(deliveryId)) return c.json({ error: 'Invalid reminder delivery' }, 400)
+  return upgradeWebSocket(c, createExotelVoiceSocketEvents(deliveryId))
 })
 app.post('/telephony/twilio/incoming', async (c) => {
   if (!process.env.TWILIO_AUTH_TOKEN) {
