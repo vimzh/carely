@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="#reproduce-and-run-locally">Run Carely locally</a>
+  <a href="#run-with-docker">Run Carely locally</a>
   ·
   <a href="README.hackathon.md">Hackathon overview</a>
 </p>
@@ -77,6 +77,20 @@ Carely is a Bun and TypeScript monorepo with two applications:
 - Exotel AgentStream and scheduled phone calls
 - SQLite
 - Google Cloud Build and Cloud Run
+
+## Run with Docker
+
+With Docker and Docker Compose installed, run this from the repository root.
+
+```bash
+docker compose up --build
+```
+
+Open **http://localhost:3000**. Select **Test Carely** to enter as a guest. The dashboard, sample guides, and product introduction are available without an account or API key. Compose generates the local session secrets and keeps dashboard data in Docker volumes.
+
+To try live voice or text replies, copy [.env.example](.env.example) to `.env`, set `OPENAI_API_KEY`, and run the same command again. Use the localhost address above for the microphone. Port 3001 carries voice audio between the browser and the API. Without an OpenAI key, the test page shows a setup message when you start an AI feature.
+
+Use `docker compose down` to stop the services while keeping the saved data.
 
 ## Reproduce and run locally
 

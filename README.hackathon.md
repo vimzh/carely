@@ -81,22 +81,13 @@ SQLite keeps the prototype understandable and runnable on one web instance and o
 
 ## Run locally
 
-Local development uses Bun 1.3.14. Voice, text chat, guide indexing, and reviews share one OpenAI key. Guest access lets a tester open the dashboard without a Google account.
+From the repository root, start Carely with Docker Compose.
 
 ```bash
-bun install
-cp apps/api/.env.example apps/api/.env
+docker compose up --build
 ```
 
-Set `OPENAI_API_KEY` in `apps/api/.env`. Create `apps/web/.env.local` with an `AUTH_SECRET`, and set the same `CARELY_AGENT_SECRET` in both files. See the [local setup](README.md#reproduce-and-run-locally) for details. Then run:
-
-```bash
-bun run dev
-```
-
-- Web app: `http://localhost:3004`
-- API health check: `http://localhost:3001/health`
-- Demo introduction: `http://localhost:3004/pitch`
+Open **http://localhost:3000** and select **Test Carely** to enter as a guest. The app starts without a `.env` file or provider keys. To enable live AI features, see the [optional OpenAI setup](README.md#run-with-docker).
 
 The browser is the demo for this round. The [phone setup](apps/api/README.md#connect-an-exotel-phone-number) describes the Exotel configuration for a real handset.
 
