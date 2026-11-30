@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 
 import { reviewConversation, type ConversationAction, type TranscriptEntry } from './conversation-review'
 
-export type ExotelCall = { id: string; ownerEmail: string; reminder?: { title: string; context: string } }
+export type ExotelCall = { id: string; ownerEmail: string; deliveryId?: string; reminder?: { title: string; context: string } }
 
 export function validExotelStreamAuth(authorization: string | undefined) {
   const secret = process.env.EXOTEL_STREAM_SECRET
@@ -24,21 +24,25 @@ async function sendToWeb(path: string, method: string, body: object, signal?: Ab
   })
 }
 
-export async function openExotelCall(id: string, phone: string, signal: AbortSignal, deliveryId?: string): Promise<ExotelCall | null> {
-  const response = await sendToWeb('/api/telephony/calls', 'POST', { callSid: id, phone, deliveryId }, signal)
+export async function openExotelCall(id: string, phone: string, signal: AbortSignal, deliveryId?: string, calledPhone?: string): Promise<ExotelCall | null> {
+  const response = await sendToWeb('/api/telephony/calls', 'POST', { callSid: id, phone, deliveryId, calledPhone }, signal)
   if (response.status === 404 || response.status === 409) return null
   if (!response.ok) throw new Error(`Telephone call admission returned ${response.status}`)
   const body = await response.json() as Omit<ExotelCall, 'id'>
   if (!body.ownerEmail) throw new Error('Telephone call admission returned no owner')
-  return { ...body, id }
+  return { ...body, id, deliveryId }
 }
 
 export async function finishExotelCall(
-  { id, ownerEmail }: ExotelCall,
+  { id, ownerEmail, deliveryId }: ExotelCall,
   { transcript, sources, actions }: { transcript: TranscriptEntry[]; sources: string[]; actions: ConversationAction[] },
 ) {
+  const opening = transcript.findIndex(({ role }) => role === 'assistant')
+  const reply = deliveryId && opening >= 0 ? transcript.slice(opening + 1).find(({ role }) => role === 'user') : undefined
   const results = await Promise.allSettled([
-    sendToWeb('/api/telephony/calls', 'PATCH', { ownerEmail, callSid: id }),
+    sendToWeb('/api/telephony/calls', 'PATCH', {
+      ownerEmail, callSid: id, deliveryId, response: reply?.text,
+    }),
     transcript.length ? saveConversation(id, ownerEmail, { transcript, sources, actions }) : undefined,
   ])
   for (const result of results) {
