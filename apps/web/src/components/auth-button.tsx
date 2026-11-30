@@ -1,12 +1,12 @@
 import Link from "next/link";
 
-import { auth, signIn } from "@/auth";
+import { auth, googleSignInEnabled, guestSignInEnabled, signIn } from "@/auth";
 import { LoginDialog } from "@/components/login-dialog";
 import SmoothButton from "@/components/smoothui/smooth-button";
 
-async function signInWithGoogle(redirectTo: "/home" | "/try") {
+async function signInWith(provider: "google" | "guest", redirectTo: "/home" | "/try") {
   "use server";
-  await signIn("google", { redirectTo });
+  await signIn(provider, { redirectTo });
 }
 
 export async function AuthButton({
@@ -21,9 +21,15 @@ export async function AuthButton({
   signedOutRedirectTo?: "/home" | "/try";
 }) {
   const session = await auth();
-  const action = signInWithGoogle.bind(null, signedOutRedirectTo);
 
-  if (!session) return <LoginDialog action={action} className={className} label={label} />;
+  if (!session) return (
+    <LoginDialog
+      googleAction={googleSignInEnabled ? signInWith.bind(null, "google", signedOutRedirectTo) : undefined}
+      guestAction={guestSignInEnabled ? signInWith.bind(null, "guest", signedOutRedirectTo) : undefined}
+      className={className}
+      label={label}
+    />
+  );
 
   return (
     <SmoothButton

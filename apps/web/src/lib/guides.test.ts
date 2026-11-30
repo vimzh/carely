@@ -1,14 +1,24 @@
 import { describe, expect, test } from "bun:test";
 
+import { guideVersion, isSampleGuideVersion } from "@/lib/guide-version";
 import {
   formatGuideFileSize,
   getGuideFileFormat,
   getGuideFileKind,
+  initialGuides,
   parseGuideFiles,
   parseGuideInput,
 } from "@/lib/guides";
 
 describe("guide validation", () => {
+  test("only the original sample guide revision is ready without indexing", () => {
+    const sample = initialGuides[0]!;
+    expect(isSampleGuideVersion(guideVersion(sample))).toBe(true);
+    expect(isSampleGuideVersion(guideVersion({ ...sample, context: "Updated instructions" }))).toBe(false);
+    const attachments = [{ id: "manual", name: "manual.pdf", mimeType: "application/pdf", size: 20 }];
+    expect(isSampleGuideVersion(guideVersion({ ...sample, attachments }))).toBe(false);
+  });
+
   test("trims valid guide text", () => {
     const formData = new FormData();
     formData.set("title", "  How to use the AC  ");
