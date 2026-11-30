@@ -1,20 +1,34 @@
-<p align="center">
-  <img src="docs/devpost/carely-poster.png" alt="Carely connects a basic phone to a family-managed voice companion" width="100%" />
-</p>
-
 <h1 align="center">Carely</h1>
 
 <p align="center">
   A family-grounded voice agent that older adults can call from any phone, while relatives manage trusted guides, reminders, contacts, and conversation history from a web dashboard.
 </p>
 
-<p align="center">
-  <a href="#run-with-docker">Run Carely locally</a>
-  ·
-  <a href="README.hackathon.md">Hackathon overview</a>
-</p>
+## Run with Docker
 
-<!-- README-HACK:NEEDS-OWNER key="demo-video" instruction="Add the final public demo video URL to the header links." -->
+Run this from the repository root with Docker Compose.
+
+```bash
+docker compose up --build
+```
+
+Open [http://localhost:3080](http://localhost:3080) and select **Test Carely** to enter as a guest. **No `.env` file, API key, or account is required.** The first build downloads the images and dependencies.
+
+- **Guides** has sample appliance instructions. You can also add your own guide.
+- **Contacts** and **Reminders** let you set up a care profile and schedule in the dashboard.
+- **How it works** on the landing page opens the product introduction at [`/pitch`](http://localhost:3080/pitch).
+
+### Optional live features
+
+For browser voice and text, copy [.env.example](.env.example) to `.env`, set `OPENAI_API_KEY`, and run the same command again. The key also enables automatic voice preparation for saved guides. The key-free preview explains availability and lets you explore the dashboard. Phone calls require separate [Exotel setup](apps/api/README.md#connect-an-exotel-phone-number).
+
+Use Docker Desktop with Linux containers or Docker Engine with the Compose plugin. If port 3080 is already in use, set `CARELY_WEB_PORT` in `.env` and open the new port. Use `docker compose down` to stop the app and keep its saved data.
+
+See the [Round 2 prototype overview](README.hackathon.md).
+
+<p align="center">
+  <img src="docs/devpost/carely-poster.png" alt="Carely connects a basic phone to a family-managed voice companion" width="100%" />
+</p>
 
 ## The idea
 
@@ -77,20 +91,6 @@ Carely is a Bun and TypeScript monorepo with two applications:
 - Exotel AgentStream and scheduled phone calls
 - SQLite
 - Google Cloud Build and Cloud Run
-
-## Run with Docker
-
-Run this from the repository root with Docker Desktop in Linux container mode, or with Docker Engine and the Compose plugin. The first build downloads the images and dependencies.
-
-```bash
-docker compose up --build
-```
-
-Open **http://localhost:3080**. Select **Test Carely** to enter as a guest. You can browse the sample guides and save profiles, guides, and reminders without an account or API key. The test page explains the availability of live voice and text. Automatic phone calls require Exotel setup.
-
-For live voice and text, copy [.env.example](.env.example) to `.env`, set `OPENAI_API_KEY`, and run the same command again. Use the localhost address above for microphone access. If port 3080 is occupied, set `CARELY_WEB_PORT` in `.env` to a free port and open that port instead.
-
-Use `docker compose down` to stop the services while keeping the saved data.
 
 ## Reproduce and run locally
 
