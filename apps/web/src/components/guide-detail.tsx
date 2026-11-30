@@ -9,16 +9,15 @@ import { deleteGuide, deleteGuideAttachment, prepareGuideForVoice, updateGuide }
 import { GuideContentFields } from "@/components/guide-content-fields";
 import { GuideReferencePhoto } from "@/components/guide-reference-photo";
 import { Button } from "@/components/ui/button";
-import type { AgentAvailability } from "@/lib/agent-availability";
 import type { Guide } from "@/lib/guides";
 
-type GuideDetailProps = { guide: Guide; readyForVoice: boolean; availability: AgentAvailability };
+type GuideDetailProps = { guide: Guide; readyForVoice: boolean };
 
 export function GuideDetail(props: GuideDetailProps) {
   return <GuideEditor {...props} />;
 }
 
-function GuideEditor({ guide, readyForVoice, availability }: GuideDetailProps) {
+function GuideEditor({ guide, readyForVoice }: GuideDetailProps) {
   const router = useRouter();
   const [title, setTitle] = useState(guide.title);
   const [note, setNote] = useState(guide.note);
@@ -45,7 +44,7 @@ function GuideEditor({ guide, readyForVoice, availability }: GuideDetailProps) {
     }
 
     setSaved(true);
-    if (availability === "ready" && result.indexingWarning) setNotice(result.indexingWarning);
+    if (result.indexingWarning) setNotice(result.indexingWarning);
     router.refresh();
   }
 
@@ -72,7 +71,7 @@ function GuideEditor({ guide, readyForVoice, availability }: GuideDetailProps) {
       setError(result.error);
       return;
     }
-    if (availability === "ready" && result.indexingWarning) setNotice(result.indexingWarning);
+    if (result.indexingWarning) setNotice(result.indexingWarning);
     router.refresh();
   }
 
@@ -171,7 +170,7 @@ function GuideEditor({ guide, readyForVoice, availability }: GuideDetailProps) {
         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
         {notice && <p className="text-sm text-muted-foreground" role="status">{notice}</p>}
         <div className="flex items-center gap-3 text-sm text-muted-foreground" aria-live="polite">
-          {readyForVoice ? "Ready for voice" : availability === "missing-key" ? "Voice indexing needs an OpenAI key." : availability === "unavailable" ? "Voice indexing is temporarily unavailable." : (
+          {readyForVoice ? "Ready for voice" : (
             <Button type="button" variant="outline" disabled={preparingVoice || saving || Boolean(deletingAttachmentId)} onClick={prepareVoice}>
               {preparingVoice ? "Preparing for voice…" : "Prepare for voice"}
             </Button>
@@ -186,7 +185,7 @@ function GuideEditor({ guide, readyForVoice, availability }: GuideDetailProps) {
           )}
           <Button type="submit" disabled={saving || preparingVoice || Boolean(deletingAttachmentId)}>
             <Save aria-hidden="true" />
-            {saving ? (availability === "ready" ? "Saving and preparing for voice…" : "Saving…") : "Save changes"}
+            {saving ? "Saving…" : "Save changes"}
           </Button>
         </div>
     </form>

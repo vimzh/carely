@@ -200,7 +200,7 @@ async function syncSavedGuide(email: string, guideId: string) {
   const guide = getGuide(email, guideId);
   if (!guide) return "Guide not found.";
   const availability = await getAgentAvailability();
-  if (availability === "missing-key") return "Voice indexing needs an OpenAI key.";
+  if (availability === "missing-key") return "Preparing a guide for voice needs an OpenAI API key.";
   if (availability === "unavailable") return "Voice indexing is temporarily unavailable.";
   try {
     await syncGuideContext(email, guideId, guideVersion(guide).revision, guide, listGuideAttachmentUploads(email, guideId));
