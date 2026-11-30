@@ -3,14 +3,26 @@
 import { revalidatePath } from "next/cache";
 
 import { auth } from "@/auth";
+import { getAgentAvailability } from "@/lib/agent-availability";
 import { getCareRecipient, getContact } from "@/lib/contacts-db";
+import { isGuestAccount } from "@/lib/guest-account";
 import type { ReminderInput } from "@/lib/reminder";
 import { validateReminder } from "@/lib/reminder";
+import { isReminderCallingConfigured } from "@/lib/reminder-scheduler";
 import { deleteReminder as removeReminder, insertReminder } from "@/lib/reminders-db";
 
 async function ownerEmail() {
   const session = await auth();
   return session?.user?.email?.trim().toLowerCase() ?? null;
+}
+
+async function reminderCallingWarning(email: string) {
+  if (isGuestAccount(email)) return "Automatic calls need a signed-in family account and Exotel setup.";
+  if (!isReminderCallingConfigured(email)) return "Automatic calls need a connected Exotel number and an enabled reminder scheduler.";
+
+  const availability = await getAgentAvailability();
+  if (availability === "missing-key") return "Automatic calls need an OpenAI API key.";
+  if (availability === "unavailable") return "Carely could not check whether automatic calls are available.";
 }
 
 export async function createReminder(input: ReminderInput) {
@@ -37,8 +49,9 @@ export async function createReminder(input: ReminderInput) {
 
   try {
     const reminder = insertReminder(email, validated);
+    const callingWarning = await reminderCallingWarning(email);
     revalidatePath("/reminders");
-    return { ok: true as const, reminder };
+    return { ok: true as const, reminder, callingWarning };
   } catch (error) {
     console.error("Could not add reminder", error);
     return { ok: false as const, error: "Could not add the reminder. Try again." };

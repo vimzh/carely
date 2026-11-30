@@ -7,7 +7,7 @@ import { LocateFixed, MapPin, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-const mapsApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? "";
+const mapsApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() ?? "";
 const mapsMapId = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID ?? "DEMO_MAP_ID";
 let mapsPromise: Promise<void> | null = null;
 
@@ -51,7 +51,7 @@ export function LocationPicker({
   const geocoderRef = useRef<google.maps.Geocoder | null>(null);
   const [loading, setLoading] = useState(Boolean(mapsApiKey));
   const [locating, setLocating] = useState(false);
-  const [message, setMessage] = useState(mapsApiKey ? "" : "Add a Google Maps browser key to enable location selection.");
+  const [message, setMessage] = useState("");
 
   useEffect(() => {
     if (!mapsApiKey || !mapElementRef.current) return;
@@ -123,6 +123,10 @@ export function LocationPicker({
   }, []);
 
   async function findAddress() {
+    if (!mapsApiKey) {
+      setMessage("Finding a home address needs a Google Maps browser key.");
+      return;
+    }
     const query = value.address.trim();
     if (!query || !geocoderRef.current || !mapRef.current || !markerRef.current) return;
     setLocating(true);
@@ -178,18 +182,20 @@ export function LocationPicker({
             disabled={!mapsApiKey}
           />
         </div>
-        <Button type="button" variant="outline" onClick={findAddress} disabled={!mapsApiKey || locating || !value.address.trim()}>
+        <Button type="button" variant="outline" onClick={findAddress} disabled={locating || (Boolean(mapsApiKey) && !value.address.trim())}>
           {locating ? <LocateFixed className="animate-pulse" aria-hidden="true" /> : <Search aria-hidden="true" />}
           Find
         </Button>
       </div>
-      <div
-        ref={mapElementRef}
-        className="h-56 overflow-hidden rounded-md border bg-muted sm:h-64"
-        role="region"
-        aria-label="Select the care recipient's home location on Google Maps"
-        aria-busy={loading || locating}
-      />
+      {mapsApiKey && (
+        <div
+          ref={mapElementRef}
+          className="h-56 overflow-hidden rounded-md border bg-muted sm:h-64"
+          role="region"
+          aria-label="Select the care recipient's home location on Google Maps"
+          aria-busy={loading || locating}
+        />
+      )}
       <p className="min-h-5 text-xs text-muted-foreground" role="status" aria-live="polite">
         {loading ? "Loading Google Maps…" : message}
       </p>

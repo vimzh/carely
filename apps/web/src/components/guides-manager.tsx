@@ -26,7 +26,6 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import type { AgentAvailability } from "@/lib/agent-availability";
 import type { Guide } from "@/lib/guides";
 
 const guideDateFormatter = new Intl.DateTimeFormat("en-US", {
@@ -76,11 +75,9 @@ function GuideCard({ guide }: { guide: Guide }) {
 export function GuidesManager({
   initialGuides,
   editGuideId,
-  availability,
 }: {
   initialGuides: Guide[];
   editGuideId?: string;
-  availability: AgentAvailability;
 }) {
   const guideToEdit = initialGuides.find(({ id }) => id === editGuideId);
   return (
@@ -88,15 +85,13 @@ export function GuidesManager({
       key={guideToEdit?.id ?? "guides"}
       guides={initialGuides}
       guideToEdit={guideToEdit}
-      availability={availability}
     />
   );
 }
 
-function GuidesManagerContent({ guides, guideToEdit, availability }: {
+function GuidesManagerContent({ guides, guideToEdit }: {
   guides: Guide[];
   guideToEdit?: Guide;
-  availability: AgentAvailability;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(Boolean(guideToEdit));
@@ -199,7 +194,7 @@ function GuidesManagerContent({ guides, guideToEdit, availability }: {
                 />
                 {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
                 <Button type="submit" className="w-fit" disabled={saving}>
-                  {saving ? (availability === "ready" ? "Saving and preparing for voice…" : "Saving…") : editingId ? "Save changes" : "Add guide"}
+                  {saving ? "Saving…" : editingId ? "Save changes" : "Add guide"}
                 </Button>
               </form>
             </DialogContent>
