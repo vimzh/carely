@@ -120,7 +120,7 @@ openssl rand -hex 32
 
 Put the first value in `AUTH_SECRET`. Put the second value in `CARELY_AGENT_SECRET` in **both** environment files; the two services reject internal agent actions when those values do not match.
 
-Configure the required web values in `apps/web/.env.local`:
+Configure the web values in `apps/web/.env.local`. Google credentials are optional when using guest access.
 
 ```dotenv
 AUTH_GOOGLE_ID=<google-oauth-client-id>
@@ -131,6 +131,8 @@ CARELY_AGENT_SECRET=<shared-agent-secret>
 NEXT_PUBLIC_CARELY_PLACES_ENABLED=false
 CARELY_REMINDER_SCHEDULER_ENABLED=false
 ```
+
+Select **Test Carely → Continue as guest** to open the sample dashboard without a Google account. Guests have separate sessions and sample data. Guest access is enabled by default. Set `CARELY_GUEST_ACCESS=false` to disable it. Guest sessions use `AUTH_SECRET`.
 
 Configure the required API values in `apps/api/.env`:
 

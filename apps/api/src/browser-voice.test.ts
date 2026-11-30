@@ -122,6 +122,38 @@ test('requires a model for device web lookup and rejects common private identifi
     .toBe('Example WD-8: What does E2 mean?')
 })
 
+test('serves a current sample guide without a vector store', async () => {
+  const previous = process.env.CARELY_AGENT_SECRET
+  process.env.CARELY_AGENT_SECRET = 'test-secret'
+  const sample = { id: 'oven', title: 'Oven dial', revision: 'sample', sampleText: 'OFF is at the top.' }
+  let guides: { id: string; title: string; revision: string; sampleText?: string }[] = [sample]
+  const fakeFetch = async (request: Parameters<typeof fetch>[0]) => {
+    expect(new URL(String(request)).pathname).toBe('/api/guides/agent')
+    return Response.json({ guides })
+  }
+  const fetchMock = spyOn(globalThis, 'fetch').mockImplementation(Object.assign(fakeFetch, {
+    preconnect: fetch.preconnect,
+  }))
+  const signal = new AbortController().signal
+  try {
+    const owner = 'fresh-guest@example.test'
+    expect(await searchVoiceGuides(owner, 'oven', signal)).toEqual({
+      matches: [], pending: [], sampleGuides: [{ id: 'oven', title: 'Oven dial' }],
+    })
+    expect(await searchVoiceGuides(owner, 'oven', signal, 'oven')).toEqual({
+      matches: [{ guide: 'Oven dial', file: 'Sample guide', passage: 'OFF is at the top.' }], pending: [],
+    })
+    guides = [{ id: 'oven', title: 'Oven dial', revision: 'edited' }]
+    expect(await searchVoiceGuides(owner, 'oven', signal, 'oven')).toEqual({ matches: [], pending: ['Oven dial'] })
+    guides = []
+    expect(await searchVoiceGuides(owner, 'oven', signal, 'oven')).toEqual({ matches: [], pending: [] })
+  } finally {
+    fetchMock.mockRestore()
+    if (previous === undefined) delete process.env.CARELY_AGENT_SECRET
+    else process.env.CARELY_AGENT_SECRET = previous
+  }
+})
+
 test('a failed guide update is excluded until the saved version is indexed, and deletion removes its files', async () => {
   const previous = { key: process.env.OPENAI_API_KEY, secret: process.env.CARELY_AGENT_SECRET }
   process.env.OPENAI_API_KEY = 'test-key'
