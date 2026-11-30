@@ -1,3 +1,11 @@
+export const OPENAI_TEXT_MODEL = 'gpt-5.6-luna'
+
+export class OpenAIRequestError extends Error {
+  constructor(readonly status: number) {
+    super(`OpenAI request failed (HTTP ${status})`)
+  }
+}
+
 export function openAIKey() {
   return process.env.OPENAI_API_KEY?.trim()
 }
@@ -20,7 +28,7 @@ export async function openAIRequest<T>(path: string, options: {
     body: form ? options.body as FormData : options.body ? JSON.stringify(options.body) : undefined,
     signal: AbortSignal.any([AbortSignal.timeout(options.timeoutMs ?? 25_000), ...(options.signal ? [options.signal] : [])]),
   })
-  if (!response.ok) throw new Error(`OpenAI request failed (HTTP ${response.status})`)
+  if (!response.ok) throw new OpenAIRequestError(response.status)
   if (response.status === 204) return undefined as T
   return await response.json() as T
 }
@@ -28,6 +36,9 @@ export async function openAIRequest<T>(path: string, options: {
 export type OpenAIResponse = {
   output?: Array<{
     type?: string
+    name?: string
+    call_id?: string
+    arguments?: string
     content?: Array<{
       type?: string
       text?: string

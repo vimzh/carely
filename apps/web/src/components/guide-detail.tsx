@@ -9,13 +9,16 @@ import { deleteGuide, deleteGuideAttachment, prepareGuideForVoice, updateGuide }
 import { GuideContentFields } from "@/components/guide-content-fields";
 import { GuideReferencePhoto } from "@/components/guide-reference-photo";
 import { Button } from "@/components/ui/button";
+import type { AgentAvailability } from "@/lib/agent-availability";
 import type { Guide } from "@/lib/guides";
 
-export function GuideDetail({ guide, readyForVoice }: { guide: Guide; readyForVoice: boolean }) {
-  return <GuideEditor guide={guide} readyForVoice={readyForVoice} />;
+type GuideDetailProps = { guide: Guide; readyForVoice: boolean; availability: AgentAvailability };
+
+export function GuideDetail(props: GuideDetailProps) {
+  return <GuideEditor {...props} />;
 }
 
-function GuideEditor({ guide, readyForVoice }: { guide: Guide; readyForVoice: boolean }) {
+function GuideEditor({ guide, readyForVoice, availability }: GuideDetailProps) {
   const router = useRouter();
   const [title, setTitle] = useState(guide.title);
   const [note, setNote] = useState(guide.note);
@@ -25,12 +28,14 @@ function GuideEditor({ guide, readyForVoice }: { guide: Guide; readyForVoice: bo
   const [preparingVoice, setPreparingVoice] = useState(false);
   const [deletingAttachmentId, setDeletingAttachmentId] = useState<string>();
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   async function saveGuide(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
     setSaved(false);
     setError("");
+    setNotice("");
     const result = await updateGuide(guide.id, new FormData(event.currentTarget));
     setSaving(false);
 
@@ -40,7 +45,7 @@ function GuideEditor({ guide, readyForVoice }: { guide: Guide; readyForVoice: bo
     }
 
     setSaved(true);
-    if (result.indexingWarning) setError(result.indexingWarning);
+    if (availability === "ready" && result.indexingWarning) setNotice(result.indexingWarning);
     router.refresh();
   }
 
@@ -60,18 +65,20 @@ function GuideEditor({ guide, readyForVoice }: { guide: Guide; readyForVoice: bo
     if (!window.confirm(`Delete “${attachment.name}” from this guide and Carely's memory?`)) return;
     setDeletingAttachmentId(attachment.id);
     setError("");
+    setNotice("");
     const result = await deleteGuideAttachment(guide.id, attachment.id);
     setDeletingAttachmentId(undefined);
     if (!result.ok) {
       setError(result.error);
       return;
     }
-    if (result.indexingWarning) setError(result.indexingWarning);
+    if (availability === "ready" && result.indexingWarning) setNotice(result.indexingWarning);
     router.refresh();
   }
 
   async function prepareVoice() {
     setError("");
+    setNotice("");
     setPreparingVoice(true);
     try {
       const result = await prepareGuideForVoice(guide.id);
@@ -162,8 +169,9 @@ function GuideEditor({ guide, readyForVoice }: { guide: Guide; readyForVoice: bo
         </section>
 
         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
+        {notice && <p className="text-sm text-muted-foreground" role="status">{notice}</p>}
         <div className="flex items-center gap-3 text-sm text-muted-foreground" aria-live="polite">
-          {readyForVoice ? "Ready for voice" : (
+          {readyForVoice ? "Ready for voice" : availability === "missing-key" ? "Voice indexing needs an OpenAI key." : availability === "unavailable" ? "Voice indexing is temporarily unavailable." : (
             <Button type="button" variant="outline" disabled={preparingVoice || saving || Boolean(deletingAttachmentId)} onClick={prepareVoice}>
               {preparingVoice ? "Preparing for voice…" : "Prepare for voice"}
             </Button>

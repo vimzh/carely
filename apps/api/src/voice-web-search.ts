@@ -1,4 +1,4 @@
-import { openAIRequest, responseTextParts, type OpenAIResponse } from './openai'
+import { OPENAI_TEXT_MODEL, openAIRequest, responseTextParts, type OpenAIResponse } from './openai'
 
 export function publicSearchQuery(input: Record<string, unknown>) {
   const clean = (value: unknown, limit: number) => {
@@ -20,7 +20,7 @@ export function publicSearchQuery(input: Record<string, unknown>) {
 export async function searchPublicWeb(query: string, signal: AbortSignal) {
   const response = await openAIRequest<OpenAIResponse>('/responses', {
     body: {
-      model: 'gpt-5.6-luna',
+      model: OPENAI_TEXT_MODEL,
       store: false,
       reasoning: { effort: 'low' },
       tools: [{ type: 'web_search', search_context_size: 'low' }],

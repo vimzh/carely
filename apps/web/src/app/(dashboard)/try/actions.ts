@@ -33,20 +33,19 @@ export async function sendAgentMessage(input: {
 
   try {
     const secret = requireAgentSecret();
+    let remainingGuideCharacters = 16_000;
+    const guides = listGuides(ownerEmail).slice(-8).reverse().flatMap((guide) => {
+      const record = [
+        guide.note ? `Family note: ${guide.note}` : "",
+        guide.context ? `Written instructions:\n${guide.context}` : "",
+      ].filter(Boolean).join("\n\n").slice(0, Math.min(4_000, remainingGuideCharacters)).trim();
+      remainingGuideCharacters -= record.length;
+      return record ? [{ title: guide.title, record }] : [];
+    });
     const response = await fetch(`${apiUrl}/agent/message`, {
       method: "POST",
       headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" },
-      body: JSON.stringify({
-        ...input,
-        ownerEmail,
-        guides: listGuides(ownerEmail).slice(-8).reverse().map((guide) => ({
-          title: guide.title,
-          record: [
-            guide.note ? `Family note: ${guide.note}` : "",
-            guide.context ? `Written instructions:\n${guide.context}` : "",
-          ].filter(Boolean).join("\n\n").slice(0, 4_000),
-        })),
-      }),
+      body: JSON.stringify({ ...input, ownerEmail, guides }),
     });
     if (!response.ok) return { ok: false as const, error: await responseError(response) };
     const body = (await response.json()) as Record<string, unknown>;
@@ -87,12 +86,12 @@ export async function startVoiceCall() {
     }
 
     const callId = startVoiceCallRecord(ownerEmail);
-    const websocketUrl = publicApiUrl.replace(/^http/, "ws");
+    const websocketOrigin = process.env.CARELY_VOICE_PROXY_TARGET ? "" : publicApiUrl.replace(/^http/, "ws");
     return {
       ok: true as const,
       callId,
       inputSampleRate: body.inputSampleRate,
-      websocketUrl: `${websocketUrl}/agent/voice?sessionId=${encodeURIComponent(body.sessionId)}`,
+      websocketUrl: `${websocketOrigin}/agent/voice?sessionId=${encodeURIComponent(body.sessionId)}`,
     };
   } catch (error) {
     console.error("Could not start Carely voice session", error);
