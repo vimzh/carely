@@ -87,7 +87,7 @@ From the repository root, start Carely with Docker Compose.
 docker compose up --build
 ```
 
-Open **http://localhost:3000** and select **Test Carely** to enter as a guest. The app starts without a `.env` file or provider keys. To enable live AI features, see the [optional OpenAI setup](README.md#run-with-docker).
+Open **http://localhost:3080** and select **Test Carely** to enter as a guest. The app starts without a `.env` file or provider keys. To enable live AI features, see the [optional OpenAI setup](README.md#run-with-docker).
 
 The browser is the demo for this round. The [phone setup](apps/api/README.md#connect-an-exotel-phone-number) describes the Exotel configuration for a real handset.
 

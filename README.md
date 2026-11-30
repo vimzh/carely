@@ -86,9 +86,9 @@ With Docker and Docker Compose installed, run this from the repository root.
 docker compose up --build
 ```
 
-Open **http://localhost:3000**. Select **Test Carely** to enter as a guest. The dashboard, sample guides, and product introduction are available without an account or API key. Compose generates the local session secrets and keeps dashboard data in Docker volumes.
+Open **http://localhost:3080**. Select **Test Carely** to enter as a guest. The dashboard, sample guides, and product introduction are available without an account or API key. Compose generates the local session secrets and keeps dashboard data in Docker volumes.
 
-To try live voice or text replies, copy [.env.example](.env.example) to `.env`, set `OPENAI_API_KEY`, and run the same command again. Use the localhost address above for the microphone. Port 3001 carries voice audio between the browser and the API. Without an OpenAI key, the test page shows a setup message when you start an AI feature.
+To try live voice or text replies, copy [.env.example](.env.example) to `.env`, set `OPENAI_API_KEY`, and run the same command again. Use the localhost address above for the microphone. The website carries browser audio on the same port. Without an OpenAI key, the test page shows a setup message when you start an AI feature.
 
 Use `docker compose down` to stop the services while keeping the saved data.
 
