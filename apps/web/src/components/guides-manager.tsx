@@ -26,6 +26,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import type { AgentAvailability } from "@/lib/agent-availability";
 import type { Guide } from "@/lib/guides";
 
 const guideDateFormatter = new Intl.DateTimeFormat("en-US", {
@@ -75,9 +76,11 @@ function GuideCard({ guide }: { guide: Guide }) {
 export function GuidesManager({
   initialGuides,
   editGuideId,
+  availability,
 }: {
   initialGuides: Guide[];
   editGuideId?: string;
+  availability: AgentAvailability;
 }) {
   const guideToEdit = initialGuides.find(({ id }) => id === editGuideId);
   return (
@@ -85,11 +88,16 @@ export function GuidesManager({
       key={guideToEdit?.id ?? "guides"}
       guides={initialGuides}
       guideToEdit={guideToEdit}
+      availability={availability}
     />
   );
 }
 
-function GuidesManagerContent({ guides, guideToEdit }: { guides: Guide[]; guideToEdit?: Guide }) {
+function GuidesManagerContent({ guides, guideToEdit, availability }: {
+  guides: Guide[];
+  guideToEdit?: Guide;
+  availability: AgentAvailability;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(Boolean(guideToEdit));
   const [title, setTitle] = useState(guideToEdit?.title ?? "");
@@ -98,7 +106,7 @@ function GuidesManagerContent({ guides, guideToEdit }: { guides: Guide[]; guideT
   const [editingId, setEditingId] = useState<string | null>(guideToEdit?.id ?? null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [indexingWarning, setIndexingWarning] = useState("");
+  const [saveStatus, setSaveStatus] = useState("");
 
   function resetForm() {
     setTitle("");
@@ -117,6 +125,7 @@ function GuidesManagerContent({ guides, guideToEdit }: { guides: Guide[]; guideT
     event.preventDefault();
     setSaving(true);
     setError("");
+    setSaveStatus("");
     const formData = new FormData(event.currentTarget);
     const result = editingId
       ? await updateGuide(editingId, formData)
@@ -130,7 +139,7 @@ function GuidesManagerContent({ guides, guideToEdit }: { guides: Guide[]; guideT
 
     resetForm();
     setOpen(false);
-    setIndexingWarning(result.indexingWarning ?? "");
+    setSaveStatus(result.indexingWarning ? `Guide saved. ${result.indexingWarning}` : "Guide saved and ready for voice.");
     router.replace("/guides");
     router.refresh();
   }
@@ -190,7 +199,7 @@ function GuidesManagerContent({ guides, guideToEdit }: { guides: Guide[]; guideT
                 />
                 {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
                 <Button type="submit" className="w-fit" disabled={saving}>
-                  {saving ? "Saving…" : editingId ? "Save changes" : "Add guide"}
+                  {saving ? (availability === "ready" ? "Saving and preparing for voice…" : "Saving…") : editingId ? "Save changes" : "Add guide"}
                 </Button>
               </form>
             </DialogContent>
@@ -198,7 +207,7 @@ function GuidesManagerContent({ guides, guideToEdit }: { guides: Guide[]; guideT
         }
       />
 
-      {indexingWarning && <p className="text-sm text-muted-foreground" role="status">Guide saved. {indexingWarning}</p>}
+      {saveStatus && <p className="text-sm text-muted-foreground" role="status">{saveStatus}</p>}
       <div className="grid gap-6">
         {guides.map((guide) => (
           <GuideCard key={guide.id} guide={guide} />
