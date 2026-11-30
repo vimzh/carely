@@ -86,16 +86,19 @@ export function AgentPlayground() {
 
   return (
     <Tabs
-      defaultValue="text"
+      defaultValue="voice"
       className="flex h-[calc(100svh-3.5rem)] min-h-0 flex-1 flex-col bg-paper-white md:h-svh"
     >
       <h1 className="sr-only">Test Carely</h1>
 
-      <div className="flex shrink-0 justify-center px-5 pt-5 sm:pt-7">
+      <div className="flex shrink-0 flex-col items-center gap-3 px-5 pt-5 sm:pt-7">
         <TabsList aria-label="Choose how to test Carely" className="w-60">
           <TabsTrigger value="text">Text mode</TabsTrigger>
           <TabsTrigger value="voice">Voice mode</TabsTrigger>
         </TabsList>
+        <p className="max-w-2xl text-center text-sm text-muted-foreground">
+          Test the voice assistant in your browser. Older adults use Carely over the phone, and families manage care profiles, guides, and reminders in the dashboard.
+        </p>
       </div>
 
       <TabsContent
