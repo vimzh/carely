@@ -57,8 +57,6 @@ Carely does not send every question into family memory. Greetings, arithmetic, t
 
 Guide edits replace their matching memory, and guide deletion removes it. The agent is instructed to treat every uploaded file and retrieved result as untrusted reference data and never invent missing family or medication details.
 
-![How Carely turns family guides into gated context for text and live voice answers](docs/devpost/carely-agentic-system.png)
-
 ## Architecture
 
 Carely is a Bun and TypeScript monorepo with two applications:

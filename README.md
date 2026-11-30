@@ -9,14 +9,12 @@
 </p>
 
 <p align="center">
-  <a href="https://carely-web-58893316002.us-central1.run.app/">Live demo</a>
+  <a href="#reproduce-and-run-locally">Run Carely locally</a>
   ·
-  <a href="https://carely-web-58893316002.us-central1.run.app/pitch">Demo introduction</a>
-  ·
-  <a href="https://carely-api-58893316002.us-central1.run.app/health">API health</a>
+  <a href="README.hackathon.md">Hackathon overview</a>
 </p>
 
-<!-- README-HACK:NEEDS-OWNER key="demo-video" instruction="Add the final public demo video URL beside the live-demo links." -->
+<!-- README-HACK:NEEDS-OWNER key="demo-video" instruction="Add the final public demo video URL to the header links." -->
 
 ## The idea
 
@@ -60,8 +58,6 @@ Carely does not send every question into family memory. Greetings, arithmetic, t
 
 Guide edits replace their matching memory, and guide deletion removes it. The agent treats uploaded files and retrieved results as untrusted reference data and does not invent missing family or medication details.
 
-![How Carely turns family guides into gated context for text and live voice answers](docs/devpost/carely-agentic-system.png)
-
 ## Architecture
 
 Carely is a Bun and TypeScript monorepo with two applications:
@@ -70,8 +66,6 @@ Carely is a Bun and TypeScript monorepo with two applications:
 - **Hono API:** OpenAI Realtime, OpenAI Vector Stores, Gemini text chat and conversation review, and Exotel phone connections.
 - **Phone bridge:** Authenticated Exotel streams attach to the caller's family or the scheduled reminder. Exotel relays audio to and from the same OpenAI session used in the browser.
 - **Conversation record:** Transcripts, retrieved source names, and confirmed reminder actions are reviewed and returned to the dashboard under the authenticated family owner.
-
-The public demo runs as separate `carely-web` and `carely-api` services on Google Cloud Run. The API is configured for Vertex AI in project `carely-505510`.
 
 ## Built with
 
@@ -87,7 +81,7 @@ The public demo runs as separate `carely-web` and `carely-api` services on Googl
 
 ## Reproduce and run locally
 
-The default local setup runs the complete web dashboard, text agent, browser voice path, guide ingestion, reminders, and conversation review. Real carrier calls and nearby-place answers are optional and remain disabled until their provider credentials are configured.
+The web dashboard and sample guides open without an external provider key. Voice and guide indexing use OpenAI. Text chat and conversation review use Gemini. Real carrier calls and nearby-place answers require separate setup.
 
 ### 1. Prerequisites
 
@@ -131,12 +125,13 @@ NEXT_PUBLIC_CARELY_PLACES_ENABLED=false
 CARELY_REMINDER_SCHEDULER_ENABLED=false
 ```
 
-Select **Test Carely → Continue as guest** to open the sample dashboard without a Google account. Guests have separate sessions and sample data. Guest access is enabled by default. Set `CARELY_GUEST_ACCESS=false` to disable it. Guest sessions use `AUTH_SECRET`.
+Select **Test Carely** to open the sample dashboard without a Google account. Guests have separate sessions and sample data. Guest access is enabled by default. Set `CARELY_GUEST_ACCESS=false` to disable it. Guest sessions use `AUTH_SECRET`.
 
-Configure the required API values in `apps/api/.env`:
+Configure the API in `apps/api/.env`. Leave `GEMINI_API_KEY` blank if you only need voice.
 
 ```dotenv
-GEMINI_API_KEY=<gemini-api-key>
+OPENAI_API_KEY=<openai-api-key>
+GEMINI_API_KEY=
 CARELY_AGENT_SECRET=<same-shared-agent-secret>
 CARELY_WEB_ORIGIN=http://localhost:3004
 CARELY_API_DATABASE_PATH=./data/carely-api.sqlite
@@ -180,7 +175,7 @@ Expected response:
 {"status":"ok"}
 ```
 
-Sign in at `http://localhost:3004`, add a care recipient, then use **Try Carely** to verify a Gemini response. Adding a written or image guide also verifies the family-scoped ingestion and retrieval path.
+At `http://localhost:3004`, select **Test Carely** and open voice mode. Ask about the numbered oven dial to check that Carely uses the sample guide. Add a written guide and ask a question about it to check indexing and retrieval for that account.
 
 ### 5. Run the repository checks
 
@@ -222,14 +217,11 @@ The repository contains Dockerfiles for both applications and a Cloud Build conf
 gcloud builds submit --project "$GOOGLE_CLOUD_PROJECT" --config cloudbuild.yaml .
 ```
 
-Deploy `carely-api` first, then configure `carely-web` with the API URL and the same `CARELY_AGENT_SECRET`. The current public deployment is available at:
-
-- Web: https://carely-web-58893316002.us-central1.run.app/
-- API health: https://carely-api-58893316002.us-central1.run.app/health
+Deploy `carely-api` first, then configure `carely-web` with the API URL and the same `CARELY_AGENT_SECRET`.
 
 ## Prototype boundaries
 
-The public Cloud Run deployment is suitable for the hackathon demonstration, but SQLite databases, uploaded files, voice-session admission, and reminder coordination remain instance-local. Keep each service at one instance for the demo. Before horizontal scaling, move those responsibilities to shared durable storage and coordination services.
+SQLite databases, uploaded files, voice sessions, and reminder coordination stay on the instance that handles them. Keep each service at one instance for the demo. Scaling across instances requires shared storage and coordination.
 
 Real carrier calls still depend on external provider credentials and number configuration. Provider-dependent behavior fails visibly rather than being presented as successful when those resources are unavailable.
 

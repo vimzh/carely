@@ -1,5 +1,7 @@
 # Carely
 
+This draft describes the earlier Gemini and Twilio prototype. The current implementation is documented in the [hackathon overview](../README.hackathon.md).
+
 ## Elevator pitch
 
 1. Carely turns any basic phone into a voice companion, helping older adults get trusted answers and reminders without internet, apps, or a smartphone.
