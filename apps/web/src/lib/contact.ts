@@ -30,6 +30,15 @@ export function normalizePhoneDigits(phone: string) {
   return phone.replace(/\D/g, "");
 }
 
+export function normalizePhoneForCalls(phone: string) {
+  const digits = normalizePhoneDigits(phone);
+  const national = digits.replace(/^0(?=\d{10}$)/, "");
+  const international = !phone.trim().startsWith("+") && /^[1-9]\d{9}$/.test(national)
+    ? `91${national}`
+    : digits.replace(/^00/, "");
+  return /^[1-9]\d{6,14}$/.test(international) ? `+${international}` : null;
+}
+
 export function validateContact(input: ContactInput): ContactInput {
   const name = input.name.trim();
   const relationship = input.relationship.trim() || "Family";

@@ -6,6 +6,8 @@ import { upgradeWebSocket, websocket } from 'hono/bun'
 import { askCarely } from './agent'
 import { normalizeConversationReviewInput, reviewConversation } from './conversation-review'
 import { deleteFamilyContext, ingestCareRecipientContext, ingestFamilyContext, ingestGuideContext, listFamilyContext } from './context-store'
+import { validExotelStreamAuth } from './exotel-calls'
+import { createExotelVoiceSocketEvents } from './exotel-voice'
 import { guideIndexVersions, indexVoiceGuide, removeVoiceGuide } from './guide-knowledge'
 import { saveRecipientLocation } from './nearby-places'
 import { openAIKey } from './openai'
@@ -109,6 +111,14 @@ export const app = new Hono()
 
 app.get('/', (c) => c.json({ name: 'carely-api' }))
 app.get('/health', (c) => c.json({ status: 'ok' }))
+app.get('/telephony/exotel/media', (c) => {
+  if (!process.env.EXOTEL_ACCOUNT_SID || !process.env.EXOTEL_STREAM_SECRET || !process.env.CARELY_AGENT_SECRET || !openAIKey()) {
+    return c.json({ error: 'Exotel calling is not configured' }, 503)
+  }
+  if (!validExotelStreamAuth(c.req.header('authorization'))) return c.json({ error: 'Unauthorized' }, 401)
+  if (c.req.header('upgrade')?.toLowerCase() !== 'websocket') return c.json({ error: 'A WebSocket connection is required' }, 426)
+  return upgradeWebSocket(c, createExotelVoiceSocketEvents())
+})
 app.post('/telephony/twilio/incoming', async (c) => {
   if (!process.env.TWILIO_AUTH_TOKEN) {
     return c.json({ error: 'Twilio calling is not configured' }, 503)
