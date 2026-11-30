@@ -1,7 +1,7 @@
 // Manages the browser voice connection.
 import type { WSEvents, WSContext, WSMessageReceive } from 'hono/ws'
 
-import { browserVoiceInstruction, browserVoiceTools, GUIDE_LOOKUP_TOOL } from './browser-voice-tools'
+import { GUIDE_LOOKUP_TOOL, voiceInstruction, voiceTools } from './voice-tools'
 import type { ConversationAction, TranscriptEntry } from './conversation-review'
 import { currentGuideVersions } from './guide-knowledge'
 import { openRealtimeVoice } from './openai-realtime'
@@ -55,7 +55,7 @@ export function createVoiceSocketEvents(ownerEmail: string): WSEvents {
       try {
         const guides = await currentGuideVersions(ownerEmail).catch(() => [])
         if (closed) return
-        realtime = openRealtimeVoice(ownerEmail, browserVoiceInstruction(guides), browserVoiceTools(
+        realtime = openRealtimeVoice(ownerEmail, voiceInstruction(guides), voiceTools(
           ownerEmail, (action) => sendEvent(ws, { type: 'action', action }),
           (found) => {
             for (const source of found) {
