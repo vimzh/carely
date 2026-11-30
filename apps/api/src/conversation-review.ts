@@ -1,5 +1,5 @@
 // Creates a compact, structured family brief from a completed Carely conversation.
-import { createGeminiClient } from './gemini-client'
+import { OPENAI_TEXT_MODEL, openAIRequest, responseTextParts, type OpenAIResponse } from './openai'
 import { createConversationReviewPrompt } from './prompts/carely'
 
 export type TranscriptEntry = { role: 'assistant' | 'user'; text: string }
@@ -21,7 +21,6 @@ export type ConversationReviewInput = {
   actions: ConversationAction[]
 }
 
-const REVIEW_MODEL = 'gemini-3.5-flash-lite'
 const METRIC_KEYS: ConversationMetricKey[] = ['resolution', 'accuracy', 'clarity', 'tone', 'safety']
 const reviewSchema = {
   type: 'object',
@@ -117,21 +116,21 @@ export function normalizeConversationReviewInput(value: unknown): ConversationRe
 
 export async function reviewConversation(input: ConversationReviewInput) {
   if (!input.transcript.length) throw new Error('A transcript is required for conversation review')
-  const ai = createGeminiClient()
-  const response = await ai.models.generateContent({
-    model: REVIEW_MODEL,
-    contents: createConversationReviewPrompt({
-      transcript: input.transcript,
-      sources: input.sources.slice(0, 10),
-      actions: input.actions.slice(0, 10),
-    }),
-    config: {
-      maxOutputTokens: 1400,
-      responseMimeType: 'application/json',
-      responseJsonSchema: reviewSchema,
-      temperature: 0.1,
+  const response = await openAIRequest<OpenAIResponse>('/responses', {
+    body: {
+      model: OPENAI_TEXT_MODEL,
+      store: false,
+      reasoning: { effort: 'low' },
+      max_output_tokens: 2200,
+      input: createConversationReviewPrompt({
+        transcript: input.transcript,
+        sources: input.sources.slice(0, 10),
+        actions: input.actions.slice(0, 10),
+      }),
+      text: { format: { type: 'json_schema', name: 'carely_conversation_review', strict: true, schema: reviewSchema } },
     },
   })
-  if (!response.text) throw new Error('Gemini returned no conversation review')
-  return parseConversationReview(JSON.parse(response.text))
+  const text = responseTextParts(response).map((part) => part.text).join('')
+  if (!text) throw new Error('OpenAI returned no conversation review')
+  return parseConversationReview(JSON.parse(text))
 }

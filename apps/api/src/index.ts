@@ -5,12 +5,10 @@ import { upgradeWebSocket, websocket } from 'hono/bun'
 
 import { askCarely } from './agent'
 import { normalizeConversationReviewInput, reviewConversation } from './conversation-review'
-import { deleteFamilyContext, ingestCareRecipientContext, ingestFamilyContext, ingestGuideContext, listFamilyContext } from './context-store'
 import { validExotelStreamAuth } from './exotel-calls'
 import { createExotelVoiceSocketEvents } from './exotel-voice'
 import { guideIndexVersions, indexVoiceGuide, removeVoiceGuide } from './guide-knowledge'
-import { saveRecipientLocation } from './nearby-places'
-import { openAIKey } from './openai'
+import { OpenAIRequestError, openAIKey } from './openai'
 import { VOICE_SAMPLE_RATE } from './openai-realtime'
 import { createVoiceSocketEvents } from './voice'
 import { createBrowserVoiceSession, takeBrowserVoiceSession } from './session-store'
@@ -42,17 +40,6 @@ const GUIDE_DOCUMENT_MIME_TYPES = new Set([
   'text/markdown',
   'text/plain',
 ])
-const CONTEXT_MIME_TYPES = new Set([
-  ...GUIDE_DOCUMENT_MIME_TYPES,
-  ...GUIDE_AUDIO_MIME_TYPES,
-  ...GUIDE_IMAGE_MIME_TYPES,
-  'video/3gpp',
-  'video/avi',
-  'video/mp4',
-  'video/mpeg',
-  'video/quicktime',
-  'video/webm',
-])
 const CONTEXT_MIME_ALIASES = new Map([
   ['audio/x-aiff', 'audio/aiff'],
   ['audio/x-wav', 'audio/wav'],
@@ -66,16 +53,6 @@ export function normalizeContextMimeType(mimeType: string) {
 
 function logRequestError(message: string, error: unknown) {
   console.error(message, error instanceof Error ? error.message : String(error))
-}
-
-export function isGeminiQuotaError(error: unknown) {
-  const message = error instanceof Error ? error.message : String(error)
-  return /\b429\b|quota/i.test(message)
-}
-
-export function isGeminiAccessDeniedError(error: unknown) {
-  const message = error instanceof Error ? error.message : String(error)
-  return /\b403\b.*denied access|denied access.*\b403\b/i.test(message)
 }
 
 function isValidSessionId(value: unknown): value is string {
@@ -127,79 +104,6 @@ app.post('/agent/session', async (c) => {
 
   const session = createBrowserVoiceSession(ownerEmail.trim().toLowerCase(), Date.now() + 10 * 60 * 1000)
   return c.json({ sessionId: session.id, inputSampleRate: VOICE_SAMPLE_RATE }, 201)
-})
-app.get('/context', async (c) => {
-  if (!process.env.CARELY_AGENT_SECRET) return c.json({ error: 'Agent actions are not configured' }, 503)
-  if (!isInternalRequest(c.req.header('authorization'))) return c.json({ error: 'Unauthorized' }, 401)
-  const ownerEmail = normalizeOwnerEmail(c.req.query('ownerEmail'))
-  if (!ownerEmail) return c.json({ error: 'ownerEmail must identify the signed-in family account' }, 400)
-
-  try {
-    return c.json({ documents: await listFamilyContext(ownerEmail) })
-  } catch (error) {
-    logRequestError('Could not list family context', error)
-    return c.json({ error: 'Could not list family context' }, 502)
-  }
-})
-app.post('/context', async (c) => {
-  if (!process.env.CARELY_AGENT_SECRET) return c.json({ error: 'Agent actions are not configured' }, 503)
-  if (!isInternalRequest(c.req.header('authorization'))) return c.json({ error: 'Unauthorized' }, 401)
-  const form = await c.req.formData().catch(() => null)
-  const ownerEmail = normalizeOwnerEmail(form?.get('ownerEmail'))
-  const title = form?.get('title')
-  const text = form?.get('text')
-  const file = form?.get('file')
-  const cleanTitle = typeof title === 'string' ? title.trim() : ''
-  const cleanText = typeof text === 'string' ? text.trim() : ''
-  const uploadedFile = file instanceof File && file.size > 0 ? file : null
-  const uploadedMimeType = uploadedFile ? normalizeContextMimeType(uploadedFile.type) : null
-
-  if (!ownerEmail) {
-    return c.json({ error: 'ownerEmail must identify the signed-in family account' }, 400)
-  }
-  if (!cleanTitle || cleanTitle.length > 120) {
-    return c.json({ error: 'title must be between 1 and 120 characters' }, 400)
-  }
-  if ((!cleanText && !uploadedFile) || (cleanText && uploadedFile)) {
-    return c.json({ error: 'provide either text or one file' }, 400)
-  }
-  if (uploadedFile && uploadedFile.size > MAX_CONTEXT_BYTES) {
-    return c.json({ error: 'file must be 10 MB or smaller' }, 400)
-  }
-  if (uploadedMimeType && !CONTEXT_MIME_TYPES.has(uploadedMimeType)) {
-    return c.json({ error: 'file must be a supported document, image, audio file, or video file' }, 400)
-  }
-  if (uploadedFile && uploadedMimeType?.startsWith('video/')) {
-    try {
-      await probeGuideVideoDuration(uploadedFile)
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Could not read the video duration'
-      const status = message === 'ffprobe is required to validate guide videos' ? 502 : 400
-      return c.json({ error: message }, status)
-    }
-  }
-
-  try {
-    const sourceType = uploadedMimeType?.startsWith('audio/')
-      ? 'audio'
-      : uploadedMimeType?.startsWith('video/')
-        ? 'video'
-        : uploadedMimeType?.startsWith('image/')
-          ? 'image'
-        : uploadedFile
-          ? 'file'
-          : 'text'
-    const document = await ingestFamilyContext(ownerEmail, {
-      content: uploadedFile ?? new Blob([cleanText], { type: 'text/plain' }),
-      displayName: cleanTitle,
-      mimeType: uploadedMimeType || 'text/plain',
-      sourceType,
-    })
-    return c.json({ document }, 201)
-  } catch (error) {
-    logRequestError('Could not save family context', error)
-    return c.json({ error: 'Could not save family context' }, 502)
-  }
 })
 app.get('/context/guide/status', (c) => {
   if (!isInternalRequest(c.req.header('authorization'))) return c.json({ error: 'Unauthorized' }, 401)
@@ -261,11 +165,8 @@ app.post('/context/guide', async (c) => {
   if (!/^[A-Za-z0-9_-]{1,100}$/.test(cleanContextKey)) {
     return c.json({ error: 'contextKey must contain only letters, numbers, underscores, or hyphens' }, 400)
   }
-  if (revision != null && (typeof revision !== 'string' || !/^[a-f0-9]{64}$/.test(revision))) {
+  if (typeof revision !== 'string' || !/^[a-f0-9]{64}$/.test(revision)) {
     return c.json({ error: 'A valid saved guide version is required' }, 400)
-  }
-  if (revision && !openAIKey() && !process.env.GEMINI_API_KEY) {
-    return c.json({ error: 'Set OPENAI_API_KEY to prepare this guide for voice.' }, 503)
   }
   if (!cleanTitle || cleanTitle.length > 160 || cleanNote.length > 500 || cleanText.length > 20_000) {
     return c.json({ error: 'guide text is invalid or too long' }, 400)
@@ -301,6 +202,8 @@ app.post('/context/guide', async (c) => {
     return c.json({ error: 'guide documents must be PDF, DOC, DOCX, TXT, or Markdown files' }, 400)
   }
 
+  if (!openAIKey()) return c.json({ error: 'Set OPENAI_API_KEY to index this guide.' }, 503)
+
   try {
     await Promise.all(videos.map(probeGuideVideoDuration))
   } catch (error) {
@@ -311,7 +214,6 @@ app.post('/context/guide', async (c) => {
 
   try {
     const input = {
-      contextKey: cleanContextKey,
       title: cleanTitle,
       note: cleanNote,
       instructions: cleanText,
@@ -328,19 +230,11 @@ app.post('/context/guide', async (c) => {
       images: images.map((image) => ({ content: image, mimeType: image.type, name: image.name })),
       videos: videos.map((video) => ({ content: video, mimeType: video.type, name: video.name })),
     }
-    if (revision && openAIKey()) {
-      await indexVoiceGuide(ownerEmail, { id: cleanContextKey, title: cleanTitle, revision }, input)
-      if (process.env.GEMINI_API_KEY) {
-        await ingestGuideContext(ownerEmail, input).catch((error) => logRequestError('Could not sync the legacy guide index', error))
-      }
-      return c.json({ indexed: true }, 201)
-    }
-    const document = await ingestGuideContext(ownerEmail, input)
-    if (revision) return c.json({ error: 'Set OPENAI_API_KEY to prepare this guide for voice.' }, 503)
-    return c.json({ document }, 201)
+    await indexVoiceGuide(ownerEmail, { id: cleanContextKey, title: cleanTitle, revision }, input)
+    return c.json({ indexed: true }, 201)
   } catch (error) {
     logRequestError('Could not save multimodal guide context', error)
-    return c.json({ error: revision ? 'Could not index this guide for voice. Try again.' : 'Could not save multimodal guide context' }, 502)
+    return c.json({ error: 'Could not index this guide. Try again.' }, 502)
   }
 })
 app.delete('/context/guide/:contextKey', async (c) => {
@@ -355,67 +249,10 @@ app.delete('/context/guide/:contextKey', async (c) => {
 
   try {
     await removeVoiceGuide(ownerEmail, contextKey)
-    if (process.env.GEMINI_API_KEY) await deleteFamilyContext(ownerEmail, contextKey)
     return c.body(null, 204)
   } catch (error) {
     logRequestError('Could not delete guide context', error)
     return c.json({ error: 'Could not delete guide context' }, 502)
-  }
-})
-app.post('/context/recipient', async (c) => {
-  if (!process.env.CARELY_AGENT_SECRET) return c.json({ error: 'Agent actions are not configured' }, 503)
-  if (!isInternalRequest(c.req.header('authorization'))) return c.json({ error: 'Unauthorized' }, 401)
-
-  const body = await c.req.json().catch(() => null)
-  const values = body && typeof body === 'object' ? body as Record<string, unknown> : {}
-  const ownerEmail = normalizeOwnerEmail(values.ownerEmail)
-  const recipientId = typeof values.recipientId === 'string' ? values.recipientId.trim() : ''
-  const name = typeof values.name === 'string' ? values.name.trim() : ''
-  const relationship = typeof values.relationship === 'string' ? values.relationship.trim() : ''
-  const address = typeof values.address === 'string' ? values.address.trim() : ''
-  const latitude = typeof values.latitude === 'number' ? values.latitude : null
-  const longitude = typeof values.longitude === 'number' ? values.longitude : null
-  const likes = typeof values.likes === 'string' ? values.likes.trim() : ''
-  const dislikes = typeof values.dislikes === 'string' ? values.dislikes.trim() : ''
-  const instructions = typeof values.instructions === 'string' ? values.instructions.trim() : ''
-
-  if (!ownerEmail) return c.json({ error: 'ownerEmail must identify the signed-in family account' }, 400)
-  if (!/^[A-Za-z0-9_-]{1,100}$/.test(recipientId)) {
-    return c.json({ error: 'recipientId must contain only letters, numbers, underscores, or hyphens' }, 400)
-  }
-  if (!name || name.length > 80 || relationship.length > 80) {
-    return c.json({ error: 'care recipient name or relationship is invalid' }, 400)
-  }
-  const hasLocation = Boolean(address) || latitude !== null || longitude !== null
-  if (address.length > 300 || (hasLocation && (
-    !address || latitude === null || longitude === null ||
-    !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
-    latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180
-  ))) {
-    return c.json({ error: 'care recipient home location is invalid' }, 400)
-  }
-  if ([likes, dislikes, instructions].some((value) => value.length > 4000)) {
-    return c.json({ error: 'care recipient notes must be 4,000 characters or fewer' }, 400)
-  }
-
-  try {
-    saveRecipientLocation(ownerEmail, { recipientId, recipientName: name, address, latitude, longitude })
-    if (!process.env.GEMINI_API_KEY?.trim()) return c.json({ indexed: false })
-    const document = await ingestCareRecipientContext(ownerEmail, {
-      recipientId,
-      name,
-      relationship,
-      address,
-      latitude,
-      longitude,
-      likes,
-      dislikes,
-      instructions,
-    })
-    return c.json({ indexed: true, document }, 201)
-  } catch (error) {
-    logRequestError('Could not save care recipient context', error)
-    return c.json({ error: 'Could not save care recipient context' }, 502)
   }
 })
 app.post('/agent/message', async (c) => {
@@ -473,11 +310,11 @@ app.post('/agent/message', async (c) => {
   try {
     const result = await askCarely(
       message.trim(),
-      sessionId ?? undefined,
       ownerEmail?.trim().toLowerCase(),
       providedGuides,
       normalizedTranscript?.transcript.slice(0, -1) ?? [],
     )
+    if (!openAIKey()) return c.json({ ...result, review: null, reviewStatus: 'failed' as const })
     try {
       const review = await reviewConversation({
         transcript: [
@@ -493,12 +330,13 @@ app.post('/agent/message', async (c) => {
       return c.json({ ...result, review: null, reviewStatus: 'failed' as const })
     }
   } catch (error) {
+    if (!openAIKey()) return c.json({ error: 'Set OPENAI_API_KEY to use text chat.' }, 503)
     logRequestError('Carely agent request failed', error)
-    if (isGeminiQuotaError(error)) {
-      return c.json({ error: 'Gemini quota is exhausted. Add billing or use an API key with available quota.' }, 429)
+    if (error instanceof OpenAIRequestError && error.status === 429) {
+      return c.json({ error: 'OpenAI quota or rate limit reached. Check your OpenAI project limits.' }, 429)
     }
-    if (isGeminiAccessDeniedError(error)) {
-      return c.json({ error: 'Google denied this API key\'s project access to Gemini. Use a key from an enabled project.' }, 403)
+    if (error instanceof OpenAIRequestError && (error.status === 401 || error.status === 403)) {
+      return c.json({ error: 'OpenAI rejected the API key or denied access to the model.' }, 502)
     }
     return c.json({ error: 'Carely agent request failed' }, 502)
   }
@@ -508,6 +346,8 @@ app.post('/agent/review', async (c) => {
   if (!isInternalRequest(c.req.header('authorization'))) return c.json({ error: 'Unauthorized' }, 401)
   const input = normalizeConversationReviewInput(await c.req.json().catch(() => null))
   if (!input) return c.json({ error: 'conversation transcript is invalid' }, 400)
+
+  if (!openAIKey()) return c.json({ review: null, reviewStatus: 'failed' as const })
 
   try {
     return c.json({ review: await reviewConversation(input), reviewStatus: 'complete' as const })

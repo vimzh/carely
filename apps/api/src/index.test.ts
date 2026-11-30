@@ -1,38 +1,26 @@
-// Verifies that the agent endpoint rejects malformed requests before calling Gemini.
+// Verifies that the agent endpoint rejects malformed requests before calling OpenAI.
 import { expect, spyOn, test } from 'bun:test'
 
-process.env.GEMINI_API_KEY ??= 'test-key'
+process.env.OPENAI_API_KEY ??= 'test-key'
 process.env.CARELY_AGENT_SECRET = 'test-agent-secret'
 process.env.CARELY_API_DATABASE_PATH ??= ':memory:'
 
-const { app, isGeminiAccessDeniedError, isGeminiQuotaError, normalizeContextMimeType } = await import('./index')
+const { app, normalizeContextMimeType } = await import('./index')
 const agentModule = await import('./agent')
-const { collectConversationEvidence, sanitizeCallerFacingText, selectRelevantGuides, shouldSearchFamilyContext } = agentModule
-const { familyStoreDisplayName } = await import('./context-store')
-const { resolveRecipientLocation, saveRecipientLocation, searchNearbyPlaces } = await import('./nearby-places')
+const { sanitizeCallerFacingText, selectRelevantGuides, shouldSearchFamilyContext } = agentModule
+const { resolveRecipientLocation, searchNearbyPlaces } = await import('./nearby-places')
 const { takeBrowserVoiceSession } = await import('./session-store')
 const conversationReviewModule = await import('./conversation-review')
 const { parseConversationReview } = conversationReviewModule
-const { createGeminiDeveloperClient } = await import('./gemini-client')
-const { CARELY_TEXT_INSTRUCTION, createFamilyContextSearchPrompt, createGuideVideoContextPrompt, createImageContextPrompt } = await import('./prompts/carely')
+const { CARELY_TEXT_INSTRUCTION, createGuideVideoContextPrompt, createImageContextPrompt } = await import('./prompts/carely')
 const { voiceInstruction } = await import('./voice-tools')
 
 const contextHeaders = { authorization: 'Bearer test-agent-secret' }
 
-test('keeps Gemini File Search on the Developer API when agents use Vertex AI', () => {
-  const previous = process.env.GOOGLE_GENAI_USE_ENTERPRISE
-  process.env.GOOGLE_GENAI_USE_ENTERPRISE = 'true'
-  try {
-    expect(createGeminiDeveloperClient().vertexai).toBe(false)
-  } finally {
-    if (previous === undefined) delete process.env.GOOGLE_GENAI_USE_ENTERPRISE
-    else process.env.GOOGLE_GENAI_USE_ENTERPRISE = previous
-  }
-})
-
 function familyContextForm() {
   const form = new FormData()
   form.set('ownerEmail', 'family@example.com')
+  form.set('revision', 'a'.repeat(64))
   return form
 }
 
@@ -69,7 +57,7 @@ test('keeps elder-friendly behavior in the text agent', () => {
   expect(prompt).toContain('previous direction is unknown')
   expect(prompt).toContain('the door is closed')
   expect(prompt).toContain('Preserve every digit and order')
-  expect(prompt).toContain('Use Google Search only when')
+  expect(prompt).toContain('Use search_public_web only when')
   expect(prompt).toContain('search_nearby_places only when')
   expect(prompt).toContain('Default to simple Hindi')
   expect(prompt).toContain('Carely is feminine')
@@ -111,21 +99,6 @@ test('derives a valid family brief score instead of trusting a model total', () 
   })
   expect(review.score.total).toBe(80)
   expect(review.score.qualification).toBe('qualified')
-})
-
-test('collects family grounding and confirmed reminder actions from ADK events', () => {
-  const sources = new Set<string>()
-  const actions: Array<{ type: 'reminder'; summary: string; status: 'completed' }> = []
-  collectConversationEvidence({
-    content: {
-      parts: [
-        { functionResponse: { name: 'search_family_context', response: { sources: ['TV guide'] } } },
-        { functionResponse: { name: 'create_personal_reminder', response: { saved: true, title: 'Medicine', time: '9:00 AM' } } },
-      ],
-    },
-  } as never, sources, actions)
-  expect([...sources]).toEqual(['TV guide'])
-  expect(actions[0]?.summary).toBe('Saved Medicine for 9:00 AM')
 })
 
 test('protects voice-session registration with the shared agent secret', async () => {
@@ -184,12 +157,6 @@ test('requires Exotel credentials and rejects an unauthorized media connection',
   }
 })
 
-test('keeps retrieved family context concise', () => {
-  const prompt = createFamilyContextSearchPrompt('I can see a red button on the remote.')
-  expect(prompt).toContain('no more than 140 words')
-  expect(prompt).toContain("caller's exact visible words")
-})
-
 test('routes only family-specific questions to memory', () => {
   for (const question of [
     'What time is it?',
@@ -218,32 +185,15 @@ test('routes only family-specific questions to memory', () => {
   }
 })
 
-test('isolates Gemini File Search stores without exposing owner emails', () => {
-  const first = familyStoreDisplayName('Family@Example.com')
-  expect(first).toBe(familyStoreDisplayName(' family@example.com '))
-  expect(first).not.toBe(familyStoreDisplayName('other@example.com'))
-  expect(first).not.toContain('family@example.com')
-})
+const savedProfiles = [
+  { id: 'dadaji', name: 'Dadaji', relationship: 'Grandfather', address: 'Rohtak, Haryana', latitude: 28.8955, longitude: 76.6066, likes: '', dislikes: '', instructions: '' },
+  { id: 'dadiji', name: 'Dadiji', relationship: 'Grandmother', address: 'Hisar, Haryana', latitude: 29.1492, longitude: 75.7217, likes: '', dislikes: '', instructions: '' },
+]
 
-test('keeps saved home locations family-scoped and resolves the named recipient', () => {
-  saveRecipientLocation('maps-family@example.com', {
-    recipientId: 'dadaji',
-    recipientName: 'Dadaji',
-    address: 'Rohtak, Haryana',
-    latitude: 28.8955,
-    longitude: 76.6066,
-  })
-  saveRecipientLocation('maps-family@example.com', {
-    recipientId: 'dadiji',
-    recipientName: 'Dadiji',
-    address: 'Hisar, Haryana',
-    latitude: 29.1492,
-    longitude: 75.7217,
-  })
-
-  expect(resolveRecipientLocation('other-family@example.com').location).toBeNull()
-  expect(resolveRecipientLocation('maps-family@example.com').reason).toContain('More than one')
-  expect(resolveRecipientLocation('maps-family@example.com', 'dadaji').location).toMatchObject({
+test('asks for a name when multiple profiles have saved home locations', () => {
+  expect(resolveRecipientLocation([]).location).toBeNull()
+  expect(resolveRecipientLocation(savedProfiles).reason).toContain('More than one')
+  expect(resolveRecipientLocation(savedProfiles, 'dadaji').location).toMatchObject({
     recipientId: 'dadaji',
     address: 'Rohtak, Haryana',
   })
@@ -268,7 +218,7 @@ test('limits nearby Google Places searches to three results around the saved hom
   }) as typeof fetch
 
   try {
-    const result = await searchNearbyPlaces('maps-family@example.com', 'pharmacy', 'Dadaji', fetchPlaces)
+    const result = await searchNearbyPlaces(savedProfiles, 'pharmacy', 'Dadaji', fetchPlaces)
     expect(requestBody).toMatchObject({
       textQuery: 'pharmacy',
       pageSize: 3,
@@ -280,23 +230,6 @@ test('limits nearby Google Places searches to three results around the saved hom
     if (originalKey === undefined) delete process.env.GOOGLE_MAPS_API_KEY
     else process.env.GOOGLE_MAPS_API_KEY = originalKey
   }
-})
-
-test('rejects partial care-recipient locations before calling Gemini', async () => {
-  const response = await app.request('/context/recipient', {
-    method: 'POST',
-    headers: { ...contextHeaders, 'content-type': 'application/json' },
-    body: JSON.stringify({
-      ownerEmail: 'family@example.com',
-      recipientId: 'dadaji',
-      name: 'Dadaji',
-      relationship: 'Grandfather',
-      address: 'Rohtak, Haryana',
-      latitude: 28.8955,
-    }),
-  })
-  expect(response.status).toBe(400)
-  expect(await response.json()).toEqual({ error: 'care recipient home location is invalid' })
 })
 
 test('turns a recorded demonstration into ordered tool steps', () => {
@@ -354,7 +287,7 @@ test('passes validated prior turns to the agent without duplicating the current 
 
     expect(response.status).toBe(200)
     expect(askCarely).toHaveBeenCalledTimes(1)
-    expect(askCarely.mock.calls[0]?.[4]).toEqual([
+    expect(askCarely.mock.calls[0]?.[3]).toEqual([
       { role: 'user', text: 'The TV says No signal.' },
       { role: 'assistant', text: 'Which screen option is highlighted?' },
     ])
@@ -387,40 +320,7 @@ test('rejects an unauthenticated agent message before calling a provider', async
   expect(await response.json()).toEqual({ error: 'Unauthorized' })
 })
 
-test('recognizes Gemini quota errors without exposing other provider failures', () => {
-  expect(isGeminiQuotaError(new Error('429 You exceeded your current quota'))).toBe(true)
-  expect(isGeminiQuotaError(new Error('Upstream connection failed'))).toBe(false)
-})
-
-test('recognizes a Gemini project access denial', () => {
-  expect(isGeminiAccessDeniedError(new Error('403 Your project has been denied access'))).toBe(true)
-  expect(isGeminiAccessDeniedError(new Error('Upstream connection failed'))).toBe(false)
-})
-
-test('requires one context source', async () => {
-  const form = familyContextForm()
-  form.set('title', 'TV instructions')
-
-  const response = await app.request('/context', { method: 'POST', headers: contextHeaders, body: form })
-
-  expect(response.status).toBe(400)
-  expect(await response.json()).toEqual({ error: 'provide either text or one file' })
-})
-
-test('rejects unsupported context files before calling Gemini', async () => {
-  const form = familyContextForm()
-  form.set('title', 'Unsafe file')
-  form.set('file', new File(['<script>'], 'unsafe.html', { type: 'text/html' }))
-
-  const response = await app.request('/context', { method: 'POST', headers: contextHeaders, body: form })
-
-  expect(response.status).toBe(400)
-  expect(await response.json()).toEqual({
-    error: 'file must be a supported document, image, audio file, or video file',
-  })
-})
-
-test('rejects malformed multimodal guide keys before calling Gemini', async () => {
+test('rejects malformed multimodal guide keys before calling OpenAI', async () => {
   const form = familyContextForm()
   form.set('contextKey', '../guide')
   form.set('title', 'TV remote')
@@ -446,7 +346,7 @@ test('rejects more than one guide video before inspecting media', async () => {
   expect(await response.json()).toEqual({ error: 'add only one guide video' })
 })
 
-test('rejects GIF guide images before calling Gemini', async () => {
+test('rejects GIF guide images before calling OpenAI', async () => {
   const form = familyContextForm()
   form.set('contextKey', 'guide-1')
   form.set('title', 'Oven controls')
@@ -458,7 +358,7 @@ test('rejects GIF guide images before calling Gemini', async () => {
   expect(await response.json()).toEqual({ error: 'guide images must be JPEG, PNG, or WebP files' })
 })
 
-test('rejects more than five guide images before calling Gemini', async () => {
+test('rejects more than five guide images before calling OpenAI', async () => {
   const form = familyContextForm()
   form.set('contextKey', 'guide-1')
   form.set('title', 'Remote controls')
@@ -470,46 +370,6 @@ test('rejects more than five guide images before calling Gemini', async () => {
 
   expect(response.status).toBe(400)
   expect(await response.json()).toEqual({ error: 'add no more than five guide images' })
-})
-
-test('protects care-recipient memory and validates it before calling Gemini', async () => {
-  const unauthorized = await app.request('/context/recipient', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ ownerEmail: 'family@example.com' }),
-  })
-  expect(unauthorized.status).toBe(401)
-
-  const invalid = await app.request('/context/recipient', {
-    method: 'POST',
-    headers: { ...contextHeaders, 'content-type': 'application/json' },
-    body: JSON.stringify({ ownerEmail: 'family@example.com', recipientId: '../grandpa', name: 'Grandpa' }),
-  })
-  expect(invalid.status).toBe(400)
-  expect(await invalid.json()).toEqual({
-    error: 'recipientId must contain only letters, numbers, underscores, or hyphens',
-  })
-})
-
-test('saves a profile location when the optional Gemini index is disabled', async () => {
-  const previous = process.env.GEMINI_API_KEY
-  delete process.env.GEMINI_API_KEY
-  try {
-    const ownerEmail = 'keyless-profile@example.test'
-    const save = (location: { address: string; latitude: number | null; longitude: number | null }) => app.request('/context/recipient', {
-      method: 'POST',
-      headers: { ...contextHeaders, 'content-type': 'application/json' },
-      body: JSON.stringify({ ownerEmail, recipientId: 'test-profile', name: 'Test recipient', ...location }),
-    })
-    const response = await save({ address: 'Test address', latitude: 19, longitude: 72 })
-    expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ indexed: false })
-    expect(resolveRecipientLocation(ownerEmail).location?.address).toBe('Test address')
-    expect((await save({ address: '', latitude: null, longitude: null })).status).toBe(200)
-    expect(resolveRecipientLocation(ownerEmail).location).toBeNull()
-  } finally {
-    if (previous !== undefined) process.env.GEMINI_API_KEY = previous
-  }
 })
 
 test('normalizes common media MIME aliases', async () => {

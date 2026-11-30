@@ -33,20 +33,19 @@ export async function sendAgentMessage(input: {
 
   try {
     const secret = requireAgentSecret();
+    let remainingGuideCharacters = 16_000;
+    const guides = listGuides(ownerEmail).slice(-8).reverse().flatMap((guide) => {
+      const record = [
+        guide.note ? `Family note: ${guide.note}` : "",
+        guide.context ? `Written instructions:\n${guide.context}` : "",
+      ].filter(Boolean).join("\n\n").slice(0, Math.min(4_000, remainingGuideCharacters)).trim();
+      remainingGuideCharacters -= record.length;
+      return record ? [{ title: guide.title, record }] : [];
+    });
     const response = await fetch(`${apiUrl}/agent/message`, {
       method: "POST",
       headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" },
-      body: JSON.stringify({
-        ...input,
-        ownerEmail,
-        guides: listGuides(ownerEmail).slice(-8).reverse().map((guide) => ({
-          title: guide.title,
-          record: [
-            guide.note ? `Family note: ${guide.note}` : "",
-            guide.context ? `Written instructions:\n${guide.context}` : "",
-          ].filter(Boolean).join("\n\n").slice(0, 4_000),
-        })),
-      }),
+      body: JSON.stringify({ ...input, ownerEmail, guides }),
     });
     if (!response.ok) return { ok: false as const, error: await responseError(response) };
     const body = (await response.json()) as Record<string, unknown>;
