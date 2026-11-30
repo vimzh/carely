@@ -8,12 +8,11 @@
   A voice companion that older adults can call from any phone for patient, family-grounded help, while relatives manage guides, reminders, contacts, and conversation history from a web dashboard.
 </p>
 
-<p align="center">
-  <a href="https://github.com/vimzh/carely">Source code</a>
-</p>
+## Round 2 judge setup
 
-<!-- README-HACK:NEEDS-OWNER key="demo-video" instruction="Add the final public demo video URL beside the source-code link." -->
-<!-- README-HACK:NEEDS-OWNER key="live-demo" instruction="Add the deployed public Carely URL beside the source-code link." -->
+From the repository root, run `docker compose up --build` and open [http://localhost:3080](http://localhost:3080). **Test Carely** opens the guest dashboard without a `.env` file or API keys. The [Docker quickstart](README.md#run-with-docker) covers the test path and optional voice setup.
+
+The browser is the prototype demo for this round. Exotel help calls and reminder calls were exercised with simulated carrier events and live OpenAI. Real phone calls require an approved Exotel number and account configuration.
 
 ## The idea
 
@@ -46,7 +45,7 @@ They may already have their child's number saved and still hesitate to call. Sma
 - Family guides can include written instructions, PDFs, documents, images, audio, and one short video.
 - Voice uses an isolated OpenAI Vector Store for each family's indexed guides. Sample guides are ready from the first call.
 - A retrieval gate skips private family memory for basic questions and searches it only when personal context is relevant.
-- Google Search can support questions that depend on current public information. Nearby Google Places assistance is available behind an explicit opt-in flag.
+- OpenAI web search can support questions that depend on current public information. Nearby Google Places assistance is available behind an explicit opt-in flag.
 - Callers can create daily reminders only after confirming the person, time, and message.
 - The dashboard stores owner-scoped contacts, care recipients, guides, reminders, transcripts, summaries, sources, completed actions, and conversation reviews.
 - The Exotel phone connection uses the same OpenAI assistant as browser voice. We verified this with simulated carrier events and live OpenAI.
@@ -78,18 +77,6 @@ SQLite keeps the prototype understandable and runnable on one web instance and o
 - Exotel AgentStream
 - SQLite
 - Google Cloud Build and Cloud Run Docker images
-
-## Run locally
-
-From the repository root, start Carely with Docker Compose.
-
-```bash
-docker compose up --build
-```
-
-Open **http://localhost:3080** and select **Test Carely** to enter as a guest. The app starts without a `.env` file or provider keys. To enable live AI features, see the [optional OpenAI setup](README.md#run-with-docker).
-
-The browser is the demo for this round. The [phone setup](apps/api/README.md#connect-an-exotel-phone-number) describes the Exotel configuration for a real handset.
 
 ## Prototype boundaries
 
