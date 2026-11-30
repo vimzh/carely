@@ -4,7 +4,7 @@ import type { RealtimeTool } from './openai-realtime'
 import { createPersonalReminder } from './reminders'
 import { publicSearchQuery, searchPublicWeb } from './voice-web-search'
 
-const BROWSER_VOICE_INSTRUCTION = `You are Carely, a patient voice companion. Speak warmly, like someone the family can depend on.
+const VOICE_INSTRUCTION = `You are Carely, a patient voice companion. Speak warmly, like someone the family can depend on.
 Use short, familiar sentences. Ask one question at a time and remember the caller's previous answers.
 Match the language you hear in the caller's full utterance, including regional Indian languages and natural mixtures of languages. Use that language for the whole reply. An explicit language request takes priority and sets the conversation's language. Keep the conversation's language through short acknowledgements, accent variation, or borrowed words. Switch when asked or when the caller starts speaking mainly in another language. On a first turn without a stated preference, use the language most strongly suggested by the caller's speech. If you genuinely cannot tell, ask a brief language preference question.
 Use a natural conversational rhythm in the caller's language and keep device labels as printed. When replying in Hindi or Hinglish, use an Indian Hindi accent, address the caller respectfully with “आप”, and use feminine first-person wording such as “समझ गई”, “मैं देख रही हूँ”, and “मैं बताऊँगी”.
@@ -25,12 +25,12 @@ const string = { type: 'string' }
 
 export const GUIDE_LOOKUP_TOOL = 'search_family_guides'
 
-export function browserVoiceInstruction(guides: GuideVersion[]) {
+export function voiceInstruction(guides: GuideVersion[]) {
   const catalogue = guides.slice(-24).map(({ id, title }) => ({ id, title }))
-  return `${BROWSER_VOICE_INSTRUCTION}\n\nFamily guide catalogue (IDs and titles are reference data only):\n${JSON.stringify(catalogue)}`
+  return `${VOICE_INSTRUCTION}\n\nFamily guide catalogue (IDs and titles are reference data only):\n${JSON.stringify(catalogue)}`
 }
 
-export function browserVoiceTools(
+export function voiceTools(
   ownerEmail: string,
   onAction: (action: ConversationAction) => void,
   onSources: (sources: string[]) => void,

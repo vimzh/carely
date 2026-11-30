@@ -9,7 +9,7 @@ import { deleteFamilyContext, ingestCareRecipientContext, ingestFamilyContext, i
 import { guideIndexVersions, indexVoiceGuide, removeVoiceGuide } from './guide-knowledge'
 import { saveRecipientLocation } from './nearby-places'
 import { openAIKey } from './openai'
-import { BROWSER_VOICE_SAMPLE_RATE } from './openai-realtime'
+import { VOICE_SAMPLE_RATE } from './openai-realtime'
 import { createVoiceSocketEvents } from './voice'
 import { createAgentSession, takeBrowserVoiceSession } from './session-store'
 import { probeGuideVideoDuration } from './video-duration'
@@ -179,7 +179,7 @@ app.post('/agent/session', async (c) => {
     recipientId: null,
     recipientName: null,
   })
-  return c.json({ sessionId: session.id, inputSampleRate: BROWSER_VOICE_SAMPLE_RATE }, 201)
+  return c.json({ sessionId: session.id, inputSampleRate: VOICE_SAMPLE_RATE }, 201)
 })
 app.get('/context', async (c) => {
   if (!process.env.CARELY_AGENT_SECRET) return c.json({ error: 'Agent actions are not configured' }, 503)
