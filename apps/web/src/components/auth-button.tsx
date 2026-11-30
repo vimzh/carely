@@ -21,6 +21,17 @@ export async function AuthButton({
   signedOutRedirectTo?: "/home" | "/try";
 }) {
   const session = await auth();
+  const buttonClassName = `order-2 h-full px-3 md:order-none md:px-4 ${className ?? ""}`;
+
+  if (!session && guestSignInEnabled && signedOutRedirectTo === "/try") {
+    return (
+      <form action={signInWith.bind(null, "guest", signedOutRedirectTo)}>
+        <SmoothButton type="submit" variant="candy" color="green" className={buttonClassName}>
+          {label ?? "Test Carely"}
+        </SmoothButton>
+      </form>
+    );
+  }
 
   if (!session) return (
     <LoginDialog
@@ -36,7 +47,7 @@ export async function AuthButton({
       asChild
       variant="candy"
       color="green"
-      className={`order-2 h-full px-3 md:order-none md:px-4 ${className ?? ""}`}
+      className={buttonClassName}
     >
       <Link href={authenticatedHref}>{label ?? "Home"}</Link>
     </SmoothButton>
