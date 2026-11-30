@@ -186,7 +186,7 @@ function GuideEditor({ guide, readyForVoice, availability }: GuideDetailProps) {
           )}
           <Button type="submit" disabled={saving || preparingVoice || Boolean(deletingAttachmentId)}>
             <Save aria-hidden="true" />
-            {saving ? "Saving…" : "Save changes"}
+            {saving ? (availability === "ready" ? "Saving and preparing for voice…" : "Saving…") : "Save changes"}
           </Button>
         </div>
     </form>
