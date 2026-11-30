@@ -43,11 +43,11 @@ They may already have their child's number saved and still hesitate to call. Sma
 
 ### What works today
 
-- Browser voice and Exotel phone calls share an OpenAI Realtime assistant and its guide tools. Text chat uses Gemini.
+- Browser voice and Exotel phone calls share an OpenAI Realtime assistant. Text chat and conversation reviews use OpenAI too.
 - Family guides can include written instructions, PDFs, documents, images, audio, and one short video.
 - Voice searches the signed-in family's OpenAI Vector Store for indexed guides. The sample guides are available from the first call.
 - A retrieval gate skips private family memory for general questions and searches it only when personal context is relevant.
-- Google Search can support current public information. Nearby Google Places assistance is available behind an explicit opt-in flag.
+- OpenAI web search can support current public information. Nearby Google Places assistance is available behind an explicit opt-in flag.
 - Callers can create daily reminders only after confirming the person, time, and message.
 - The dashboard stores owner-scoped contacts, care recipients, guides, reminders, transcripts, sources, actions, summaries, and conversation reviews.
 - The Exotel connection authenticates phone streams and saves completed conversations. Exotel carrier events were simulated for this prototype.
@@ -63,7 +63,7 @@ Guide edits replace their matching memory, and guide deletion removes it. The ag
 Carely is a Bun and TypeScript monorepo with two applications:
 
 - **Next.js web app:** guest access and Google sign-in, the family dashboard, browser text and voice testing, SQLite-backed family records, and the reminder worker.
-- **Hono API:** OpenAI Realtime, OpenAI Vector Stores, Gemini text chat and conversation review, and Exotel phone connections.
+- **Hono API:** OpenAI Realtime for voice, OpenAI Responses for text and reviews, OpenAI Vector Stores for guides, and Exotel for phone connections.
 - **Phone bridge:** Authenticated Exotel streams attach to the caller's family or the scheduled reminder. Exotel relays audio to and from the same OpenAI session used in the browser.
 - **Conversation record:** Transcripts, retrieved source names, and confirmed reminder actions are reviewed and returned to the dashboard under the authenticated family owner.
 
@@ -72,22 +72,21 @@ Carely is a Bun and TypeScript monorepo with two applications:
 - TypeScript and Bun 1.3.14
 - Next.js 16 and React 19
 - Hono
-- Google ADK
-- OpenAI Realtime and Gemini 3.5 Flash Lite
-- OpenAI Vector Stores, Gemini File Search, and Google Search
+- OpenAI Realtime and Responses
+- OpenAI Vector Stores and web search
 - Exotel AgentStream and scheduled phone calls
 - SQLite
 - Google Cloud Build and Cloud Run
 
 ## Reproduce and run locally
 
-The web dashboard and sample guides open without an external provider key. Voice and guide indexing use OpenAI. Text chat and conversation review use Gemini. Real carrier calls and nearby-place answers require separate setup.
+The web dashboard and sample guides open without an external provider key. Voice, text chat, guide indexing, and conversation reviews use the same OpenAI key. Text chat reads care profiles directly from the dashboard. Real carrier calls and nearby-place answers require separate setup.
 
 ### 1. Prerequisites
 
 - [Bun 1.3.14](https://bun.sh/) or the version declared in `package.json`
-- An OpenAI API key for live voice and guide indexing
-- Optional Gemini credentials for text chat and review, and Google OAuth credentials for Google sign-in
+- An OpenAI API key for voice, text chat, reviews, and guide indexing
+- Optional Google OAuth credentials for Google sign-in
 - `ffprobe` only when testing guide-video uploads (`brew install ffmpeg` on macOS)
 
 ### 2. Clone and install
@@ -127,11 +126,10 @@ CARELY_REMINDER_SCHEDULER_ENABLED=false
 
 Select **Test Carely** to open the sample dashboard without a Google account. Guests have separate sessions and sample data. Guest access is enabled by default. Set `CARELY_GUEST_ACCESS=false` to disable it. Guest sessions use `AUTH_SECRET`.
 
-Configure the API in `apps/api/.env`. Leave `GEMINI_API_KEY` blank if you only need voice.
+Configure the API in `apps/api/.env`. The same OpenAI key enables voice, text chat, guide indexing, and conversation reviews.
 
 ```dotenv
 OPENAI_API_KEY=<openai-api-key>
-GEMINI_API_KEY=
 CARELY_AGENT_SECRET=<same-shared-agent-secret>
 CARELY_WEB_ORIGIN=http://localhost:3004
 CARELY_API_DATABASE_PATH=./data/carely-api.sqlite

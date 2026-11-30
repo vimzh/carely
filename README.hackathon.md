@@ -42,7 +42,7 @@ They may already have their child's number saved and still hesitate to call. Sma
 
 ### What works today
 
-- Browser voice uses OpenAI Realtime and searches the family's saved guides. Text chat uses Gemini.
+- Browser voice uses OpenAI Realtime. Text chat shares the family's guide index and uses the same OpenAI key.
 - Family guides can include written instructions, PDFs, documents, images, audio, and one short video.
 - Voice uses an isolated OpenAI Vector Store for each family's indexed guides. Sample guides are ready from the first call.
 - A retrieval gate skips private family memory for basic questions and searches it only when personal context is relevant.
@@ -62,7 +62,7 @@ Guide edits replace their matching memory, and guide deletion removes it. The ag
 Carely is a Bun and TypeScript monorepo with two applications:
 
 - **Next.js web app:** guest access and Google sign-in, the family dashboard, browser text and voice testing, SQLite-backed family records, and the reminder worker.
-- **Hono API:** OpenAI Realtime and Vector Stores for voice, Gemini for text and conversation review, and Exotel for phone connections.
+- **Hono API:** OpenAI Realtime for voice, OpenAI Responses for text and reviews, OpenAI Vector Stores for guides, and Exotel for phone connections.
 - **Exotel bridge:** authenticated phone streams share the browser's conversation and guide lookup. The dashboard schedules reminder calls and tracks carrier status.
 - **Conversation record:** transcripts, retrieved source names, and confirmed reminder actions are reviewed and sent back to the web app under the authenticated family owner.
 
@@ -73,16 +73,15 @@ SQLite keeps the prototype understandable and runnable on one web instance and o
 - TypeScript and Bun
 - Next.js 16 and React 19
 - Hono
-- Google ADK
-- OpenAI Realtime and Gemini text models
-- OpenAI Vector Stores, Gemini File Search, and Google Search
+- OpenAI Realtime and Responses
+- OpenAI Vector Stores and web search
 - Exotel AgentStream
 - SQLite
 - Google Cloud Build and Cloud Run Docker images
 
 ## Run locally
 
-Local development uses Bun 1.3.14. Voice mode and guide indexing use an OpenAI key. Guest access lets a tester open the dashboard without a Google account.
+Local development uses Bun 1.3.14. Voice, text chat, guide indexing, and reviews share one OpenAI key. Guest access lets a tester open the dashboard without a Google account.
 
 ```bash
 bun install

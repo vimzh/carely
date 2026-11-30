@@ -1,8 +1,8 @@
-Carely's API starts with Bun and no provider keys. **Test Carely → Voice mode**, phone conversations, and the voice guide index use the server-side `OPENAI_API_KEY`. Voice defaults to `gpt-realtime-2.1`. Set `CARELY_OPENAI_REALTIME_MODEL` to change it. Guide media requires `ffmpeg` and `ffprobe`, which are installed in the API Docker image. Sample guides are ready immediately. Open a previously saved guide and choose **Prepare for voice** to index its existing files.
+Carely's API starts with Bun and no provider keys. **Test Carely → Voice mode**, phone conversations, text chat, reviews, and guide indexing share the server-side `OPENAI_API_KEY`. Voice defaults to `gpt-realtime-2.1`. Set `CARELY_OPENAI_REALTIME_MODEL` to change it. Guide media requires `ffmpeg` and `ffprobe`, which are installed in the API Docker image. Sample guides are ready immediately. Open a previously saved guide and choose **Prepare for voice** to index its existing files.
 
 Set the same `CARELY_AGENT_SECRET` on both apps so signed-in voice sessions can search the correct family's guides and save reminders. `CARELY_WEB_ORIGIN` is the browser-facing origin. Set `CARELY_WEB_INTERNAL_URL` if the API reaches the web server at a different address.
 
-`GEMINI_API_KEY` enables text chat and conversation review. Nearby-place answers in the text agent require `CARELY_PLACES_ENABLED=true` and a server-restricted `GOOGLE_MAPS_API_KEY` with Places API (New) enabled. Phone transcripts and sources can be saved without Gemini.
+Text chat reads care profiles directly from the dashboard. Nearby-place answers remain optional and require `CARELY_PLACES_ENABLED=true` and a server-restricted `GOOGLE_MAPS_API_KEY` with Places API (New) enabled.
 
 ## Connect an Exotel phone number
 
