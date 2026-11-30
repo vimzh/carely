@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { auth } from "@/auth";
+import { getAgentAvailability } from "@/lib/agent-availability";
 import { requireAgentSecret } from "@/lib/agent-secret";
 import {
   deleteGuideAttachment as removeGuideAttachment,
@@ -198,11 +199,14 @@ export async function isGuideReadyForVoice(guideId: string) {
 async function syncSavedGuide(email: string, guideId: string) {
   const guide = getGuide(email, guideId);
   if (!guide) return "Guide not found.";
+  const availability = await getAgentAvailability();
+  if (availability === "missing-key") return "Voice indexing needs an OpenAI key.";
+  if (availability === "unavailable") return "Voice indexing is temporarily unavailable.";
   try {
     await syncGuideContext(email, guideId, guideVersion(guide).revision, guide, listGuideAttachmentUploads(email, guideId));
   } catch (error) {
     console.error("Could not prepare guide for voice", error instanceof Error ? error.message : String(error));
-    return error instanceof Error ? error.message : "Could not prepare this guide for voice.";
+    return "Voice indexing could not finish. You can try again from the guide page.";
   }
 }
 

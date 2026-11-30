@@ -101,6 +101,21 @@ test('derives a valid family brief score instead of trusting a model total', () 
   expect(review.score.qualification).toBe('qualified')
 })
 
+test('reports agent availability without exposing the OpenAI key', async () => {
+  expect((await app.request('/agent/status')).status).toBe(401)
+  const originalKey = process.env.OPENAI_API_KEY
+  const status = async () => (await app.request('/agent/status', { headers: contextHeaders })).json()
+  try {
+    process.env.OPENAI_API_KEY = ' '
+    expect(await status()).toEqual({ configured: false })
+    process.env.OPENAI_API_KEY = 'test-key'
+    expect(await status()).toEqual({ configured: true })
+  } finally {
+    if (originalKey === undefined) delete process.env.OPENAI_API_KEY
+    else process.env.OPENAI_API_KEY = originalKey
+  }
+})
+
 test('protects voice-session registration with the shared agent secret', async () => {
   const unauthorized = await app.request('/agent/session', {
     method: 'POST',

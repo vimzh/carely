@@ -77,6 +77,10 @@ export const app = new Hono()
 
 app.get('/', (c) => c.json({ name: 'carely-api' }))
 app.get('/health', (c) => c.json({ status: 'ok' }))
+app.get('/agent/status', (c) => {
+  if (!isInternalRequest(c.req.header('authorization'))) return c.json({ error: 'Unauthorized' }, 401)
+  return c.json({ configured: Boolean(openAIKey()) })
+})
 app.get('/telephony/exotel/media/:deliveryId?', (c) => {
   if (!process.env.EXOTEL_ACCOUNT_SID || !process.env.EXOTEL_STREAM_SECRET || !process.env.CARELY_AGENT_SECRET || !openAIKey()) {
     return c.json({ error: 'Exotel calling is not configured' }, 503)
