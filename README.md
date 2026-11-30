@@ -45,14 +45,14 @@ They may already have their child's number saved and still hesitate to call. Sma
 
 ### What works today
 
-- Text and live browser voice use the same Google ADK agent and grounded tools.
+- Browser voice and Exotel phone calls share an OpenAI Realtime assistant and its guide tools. Text chat uses Gemini.
 - Family guides can include written instructions, PDFs, documents, images, audio, and one short video.
-- Each signed-in family receives an isolated Gemini File Search store for its profiles and guides.
+- Voice searches the signed-in family's OpenAI Vector Store for indexed guides. The sample guides are available from the first call.
 - A retrieval gate skips private family memory for general questions and searches it only when personal context is relevant.
 - Google Search can support current public information. Nearby Google Places assistance is available behind an explicit opt-in flag.
 - Callers can create daily reminders only after confirming the person, time, and message.
 - The dashboard stores owner-scoped contacts, care recipients, guides, reminders, transcripts, sources, actions, summaries, and conversation reviews.
-- The inbound phone path validates provider signatures, bridges phone audio to Gemini Live, and saves completed conversations.
+- The Exotel connection authenticates phone streams and saves completed conversations. Exotel carrier events were simulated for this prototype.
 
 ## Personal context without guessing
 
@@ -66,9 +66,9 @@ Guide edits replace their matching memory, and guide deletion removes it. The ag
 
 Carely is a Bun and TypeScript monorepo with two applications:
 
-- **Next.js web app:** Google sign-in, the family dashboard, browser text and voice testing, SQLite-backed family records, and the reminder worker.
-- **Hono API:** Google ADK orchestration, Gemini text and live voice sessions, Gemini File Search ingestion and retrieval, Google Search, optional Places lookup, conversation review, and telephony endpoints.
-- **Phone bridge:** Signed inbound requests create a caller-bound session. Bidirectional audio is converted between telephone audio and the PCM format used by Gemini Live.
+- **Next.js web app:** guest access and Google sign-in, the family dashboard, browser text and voice testing, SQLite-backed family records, and the reminder worker.
+- **Hono API:** OpenAI Realtime, OpenAI Vector Stores, Gemini text chat and conversation review, and Exotel phone connections.
+- **Phone bridge:** Authenticated Exotel streams attach to the caller's family or the scheduled reminder. Exotel relays audio to and from the same OpenAI session used in the browser.
 - **Conversation record:** Transcripts, retrieved source names, and confirmed reminder actions are reviewed and returned to the dashboard under the authenticated family owner.
 
 The public demo runs as separate `carely-web` and `carely-api` services on Google Cloud Run. The API is configured for Vertex AI in project `carely-505510`.
@@ -79,9 +79,9 @@ The public demo runs as separate `carely-web` and `carely-api` services on Googl
 - Next.js 16 and React 19
 - Hono
 - Google ADK
-- Gemini 3.5 Flash Lite and Gemini Live
-- Gemini File Search and Google Search
-- Twilio Voice and Media Streams
+- OpenAI Realtime and Gemini 3.5 Flash Lite
+- OpenAI Vector Stores, Gemini File Search, and Google Search
+- Exotel AgentStream and scheduled phone calls
 - SQLite
 - Google Cloud Build and Cloud Run
 
@@ -92,8 +92,8 @@ The default local setup runs the complete web dashboard, text agent, browser voi
 ### 1. Prerequisites
 
 - [Bun 1.3.14](https://bun.sh/) or the version declared in `package.json`
-- A Gemini API key with access to Gemini 3.5 Flash Lite and File Search
-- A Google OAuth web client for dashboard sign-in
+- An OpenAI API key for live voice and guide indexing
+- Optional Gemini credentials for text chat and review, and Google OAuth credentials for Google sign-in
 - `ffprobe` only when testing guide-video uploads (`brew install ffmpeg` on macOS)
 
 ### 2. Clone and install
@@ -107,7 +107,6 @@ bun install --frozen-lockfile
 ### 3. Create the local environment files
 
 ```bash
-cp apps/web/.env.example apps/web/.env.local
 cp apps/api/.env.example apps/api/.env
 ```
 
@@ -213,7 +212,7 @@ Enable Maps JavaScript API for the browser key and Places API (New) for the serv
 
 ### Optional: real phone calls
 
-Real inbound or reminder calls require a Twilio voice number, provider credentials, and public HTTPS/WSS endpoints. Localhost can exercise the dashboard and agent but cannot receive an external voice webhook without a secure public tunnel or deployment. See [apps/api/README.md](apps/api/README.md) for the inbound webhook path and required provider variables.
+Real phone calls require an approved Exotel number and a public connection for audio. See the [phone setup](apps/api/README.md#connect-an-exotel-phone-number) for the Voicebot configuration, scheduled calls, and environment variables.
 
 ## Google Cloud deployment
 

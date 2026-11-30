@@ -42,14 +42,14 @@ They may already have their child's number saved and still hesitate to call. Sma
 
 ### What works today
 
-- Text and live browser voice use the same Google ADK agent experience.
+- Browser voice uses OpenAI Realtime and searches the family's saved guides. Text chat uses Gemini.
 - Family guides can include written instructions, PDFs, documents, images, audio, and one short video.
-- Each signed-in family receives an isolated Gemini File Search store for its own profiles and guides.
+- Voice uses an isolated OpenAI Vector Store for each family's indexed guides. Sample guides are ready from the first call.
 - A retrieval gate skips private family memory for basic questions and searches it only when personal context is relevant.
 - Google Search can support questions that depend on current public information. Nearby Google Places assistance is available behind an explicit opt-in flag.
 - Callers can create daily reminders only after confirming the person, time, and message.
 - The dashboard stores owner-scoped contacts, care recipients, guides, reminders, transcripts, summaries, sources, completed actions, and conversation reviews.
-- The inbound phone path validates Twilio webhook and WebSocket signatures, bridges phone audio to Gemini Live, and saves the completed conversation.
+- The Exotel phone connection uses the same OpenAI assistant as browser voice. We verified this with simulated carrier events and live OpenAI.
 
 ## Personal context without guessing
 
@@ -63,9 +63,9 @@ Guide edits replace their matching memory, and guide deletion removes it. The ag
 
 Carely is a Bun and TypeScript monorepo with two applications:
 
-- **Next.js web app:** Google sign-in, the family dashboard, browser text and voice testing, SQLite-backed family records, and the reminder worker.
-- **Hono API:** Google ADK orchestration, Gemini text and live voice sessions, Gemini File Search ingestion and retrieval, Google Search, optional Places lookup, conversation review, and telephony endpoints.
-- **Twilio bridge:** signed inbound webhooks create a caller-bound session. Bidirectional Media Streams are converted between 8 kHz G.711 mu-law phone audio and the PCM format used by Gemini Live.
+- **Next.js web app:** guest access and Google sign-in, the family dashboard, browser text and voice testing, SQLite-backed family records, and the reminder worker.
+- **Hono API:** OpenAI Realtime and Vector Stores for voice, Gemini for text and conversation review, and Exotel for phone connections.
+- **Exotel bridge:** authenticated phone streams share the browser's conversation and guide lookup. The dashboard schedules reminder calls and tracks carrier status.
 - **Conversation record:** transcripts, retrieved source names, and confirmed reminder actions are reviewed and sent back to the web app under the authenticated family owner.
 
 SQLite keeps the prototype understandable and runnable on one web instance and one API instance. The reminder scheduler uses an atomic database claim so the same daily call is not dispatched twice.
@@ -76,23 +76,22 @@ SQLite keeps the prototype understandable and runnable on one web instance and o
 - Next.js 16 and React 19
 - Hono
 - Google ADK
-- Gemini text and live audio models
-- Gemini File Search and Google Search
-- Twilio Voice and Media Streams
+- OpenAI Realtime and Gemini text models
+- OpenAI Vector Stores, Gemini File Search, and Google Search
+- Exotel AgentStream
 - SQLite
 - Google Cloud Build and Cloud Run Docker images
 
 ## Run locally
 
-Prerequisites: Bun 1.3.14 and a Gemini API key. Google OAuth credentials are required for the signed-in dashboard.
+Local development uses Bun 1.3.14. Voice mode and guide indexing use an OpenAI key. Guest access lets a tester open the dashboard without a Google account.
 
 ```bash
 bun install
-cp apps/web/.env.example apps/web/.env.local
 cp apps/api/.env.example apps/api/.env
 ```
 
-Set `GEMINI_API_KEY` in `apps/api/.env`, fill the Google authentication values in `apps/web/.env.local`, and use the same `CARELY_AGENT_SECRET` in both files. Then run:
+Set `OPENAI_API_KEY` in `apps/api/.env`. Create `apps/web/.env.local` with an `AUTH_SECRET`, and set the same `CARELY_AGENT_SECRET` in both files. See the [local setup](README.md#reproduce-and-run-locally) for details. Then run:
 
 ```bash
 bun run dev
@@ -102,11 +101,11 @@ bun run dev
 - API health check: `http://localhost:3001/health`
 - Demo introduction: `http://localhost:3004/pitch`
 
-The browser text and voice paths work locally. A real carrier call additionally requires a Twilio voice number, public HTTPS and WSS endpoints, and the provider credentials described in the main [README](README.md).
+The browser is the demo for this round. The [phone setup](apps/api/README.md#connect-an-exotel-phone-number) describes the Exotel configuration for a real handset.
 
 ## Prototype boundaries
 
-The inbound Twilio bridge and reminder-call scheduler are implemented, but no provider number or public deployment is included in this repository. A live phone demonstration depends on external Twilio and Google credentials.
+The Exotel bridge and reminder-call scheduler are implemented and tested with a simulated carrier. Live phone use requires an approved number, account configuration, and a handset test.
 
 The current SQLite databases, voice-session admission, uploaded files, and reminder worker are local state. Keep each Cloud Run service at one instance for a demo. Before horizontal scaling, move those responsibilities to shared durable services.
 
