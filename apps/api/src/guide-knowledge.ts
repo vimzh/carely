@@ -4,7 +4,7 @@ import {
 } from './guide-media'
 import { openAIRequest } from './openai'
 
-export type GuideVersion = { id: string; title: string; revision: string }
+export type GuideVersion = { id: string; title: string; revision: string; sampleText?: string }
 
 type GuideInput = {
   title: string
@@ -215,13 +215,19 @@ export function currentGuideMatches(hits: SearchHit[], guides: GuideVersion[]) {
 
 export async function searchVoiceGuides(ownerEmail: string, query: string, signal: AbortSignal, guideId?: string) {
   const familyGuides = await currentGuideVersions(ownerEmail, signal)
-  const selected = guideId && familyGuides.find(({ id }) => id === guideId)
+  const selected = familyGuides.find(({ id }) => id === guideId)
+  if (selected?.sampleText) {
+    return { matches: [{ guide: selected.title, file: 'Sample guide', passage: selected.sampleText }], pending: [] }
+  }
   const guides = selected ? [selected] : familyGuides
+  const sampleGuides = guides.filter(({ sampleText }) => sampleText).map(({ id, title }) => ({ id, title }))
   const indexed = new Set(guideIndexVersions(ownerEmail).map(versionKey))
-  const ready = guides.filter((guide) => indexed.has(versionKey(guide)))
+  const privateGuides = guides.filter(({ sampleText }) => !sampleText)
+  const ready = privateGuides.filter((guide) => indexed.has(versionKey(guide)))
   const store = getStore(ownerEmail)
-  const pending = guides.filter((guide) => !indexed.has(versionKey(guide))).map(({ title }) => title)
-  if (!store || !ready.length) return { matches: [], pending }
+  const pending = privateGuides.filter((guide) => !indexed.has(versionKey(guide))).map(({ title }) => title)
+  const availability = sampleGuides.length ? { pending, sampleGuides } : { pending }
+  if (!store || !ready.length) return { matches: [], ...availability }
 
   const { data } = await openAIRequest<{ data: SearchHit[] }>(`/vector_stores/${encodeURIComponent(store)}/search`, {
     body: {
@@ -232,5 +238,5 @@ export async function searchVoiceGuides(ownerEmail: string, query: string, signa
     signal, timeoutMs: 10_000,
   })
   const current = await currentGuideVersions(ownerEmail, signal)
-  return { matches: currentGuideMatches(data, selected ? current.filter(({ id }) => id === selected.id) : current), pending }
+  return { matches: currentGuideMatches(data, selected ? current.filter(({ id }) => id === selected.id) : current), ...availability }
 }
