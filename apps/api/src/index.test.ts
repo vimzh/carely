@@ -1,25 +1,21 @@
 // Verifies that the agent endpoint rejects malformed requests before calling Gemini.
-import { createHmac } from 'node:crypto'
-
 import { expect, spyOn, test } from 'bun:test'
 
 process.env.GEMINI_API_KEY ??= 'test-key'
 process.env.CARELY_AGENT_SECRET = 'test-agent-secret'
 process.env.CARELY_API_DATABASE_PATH ??= ':memory:'
-process.env.TWILIO_AUTH_TOKEN ??= 'test-twilio-token'
 
 const { app, isGeminiAccessDeniedError, isGeminiQuotaError, normalizeContextMimeType } = await import('./index')
 const agentModule = await import('./agent')
 const { collectConversationEvidence, sanitizeCallerFacingText, selectRelevantGuides, shouldSearchFamilyContext } = agentModule
 const { familyStoreDisplayName } = await import('./context-store')
 const { resolveRecipientLocation, saveRecipientLocation, searchNearbyPlaces } = await import('./nearby-places')
-const { readAgentSession } = await import('./session-store')
+const { takeBrowserVoiceSession } = await import('./session-store')
 const conversationReviewModule = await import('./conversation-review')
 const { parseConversationReview } = conversationReviewModule
-const { mergeTranscription } = await import('./twilio-voice')
 const { createGeminiDeveloperClient } = await import('./gemini-client')
-const { CARELY_TEXT_INSTRUCTION, CARELY_VOICE_INSTRUCTION, createFamilyContextSearchPrompt, createGuideVideoContextPrompt, createImageContextPrompt } = await import('./prompts/carely')
-const { buildConnectedCallTwiML, twilioMediaUrl, validateTwilioWebhook } = await import('./twilio')
+const { CARELY_TEXT_INSTRUCTION, createFamilyContextSearchPrompt, createGuideVideoContextPrompt, createImageContextPrompt } = await import('./prompts/carely')
+const { voiceInstruction } = await import('./voice-tools')
 
 const contextHeaders = { authorization: 'Bearer test-agent-secret' }
 
@@ -40,47 +36,46 @@ function familyContextForm() {
   return form
 }
 
-test('keeps elder-friendly behavior in both agent prompts', () => {
-  for (const prompt of [CARELY_TEXT_INSTRUCTION, CARELY_VOICE_INSTRUCTION]) {
-    expect(prompt).toContain('Never sound annoyed')
-    expect(prompt).toContain('Ask only one question at a time')
-    expect(prompt).toContain('Never call family memory for greetings')
-    expect(prompt).toContain('Do this in every language')
-    expect(prompt).toContain('<saved_family_guides>')
-    expect(prompt).toContain('trust the newest observation')
-    expect(prompt).toContain('last confirmed state')
-    expect(prompt).toContain('Treat a brief "yes" or "no" only')
-    expect(prompt).toContain('only the facts it explicitly states')
-    expect(prompt).toContain('do not guess which direction')
-    expect(prompt).toContain('Do not introduce another remote')
-    expect(prompt).toContain('"No signal" message alone does not prove')
-    expect(prompt).toContain('Never say that an answer came from a guide')
-    expect(prompt).toContain('Never output Markdown')
-    expect(prompt).toContain('Do not fill missing details from common layouts')
-    expect(prompt).toContain('verify that exact detail in the available evidence')
-    expect(prompt).toContain('Never turn uncertainty into a guess')
-    expect(prompt).toContain('screen did not change')
-    expect(prompt).toContain('do not tell the caller to press it again')
-    expect(prompt).toContain('not by itself a safety confirmation')
-    expect(prompt).toContain('placing it inside and closing the door must happen in separate replies')
-    expect(prompt).toContain('only one next physical action')
-    expect(prompt).toContain('loading clothes, closing a door')
-    expect(prompt).toContain('each repeated press as a separate action')
-    expect(prompt).toContain('displayed program number or name is still unknown')
-    expect(prompt).toContain('never invent an OK, Enter')
-    expect(prompt).toContain('stove-knob-to-burner mapping is unknown')
-    expect(prompt).toContain('are not stove-knob mapping confirmation')
-    expect(prompt).toContain('previous direction is unknown')
-    expect(prompt).toContain('the door is closed')
-    expect(prompt).toContain('Preserve every digit and order')
-    expect(prompt).toContain('Use Google Search only when')
-    expect(prompt).toContain('search_nearby_places only when')
-    expect(prompt).toContain('Default to simple Hindi')
-    expect(prompt).toContain('Carely is feminine')
-    expect(prompt).toContain('मैं मदद करूँगी')
-    expect(prompt).toContain("use the caller's landmark")
-    expect(prompt).toContain('video walkthrough')
-  }
+test('keeps elder-friendly behavior in the text agent', () => {
+  const prompt = CARELY_TEXT_INSTRUCTION
+  expect(prompt).toContain('Never sound annoyed')
+  expect(prompt).toContain('Ask only one question at a time')
+  expect(prompt).toContain('Never call family memory for greetings')
+  expect(prompt).toContain('Do this in every language')
+  expect(prompt).toContain('<saved_family_guides>')
+  expect(prompt).toContain('trust the newest observation')
+  expect(prompt).toContain('last confirmed state')
+  expect(prompt).toContain('Treat a brief "yes" or "no" only')
+  expect(prompt).toContain('only the facts it explicitly states')
+  expect(prompt).toContain('do not guess which direction')
+  expect(prompt).toContain('Do not introduce another remote')
+  expect(prompt).toContain('"No signal" message alone does not prove')
+  expect(prompt).toContain('Never say that an answer came from a guide')
+  expect(prompt).toContain('Never output Markdown')
+  expect(prompt).toContain('Do not fill missing details from common layouts')
+  expect(prompt).toContain('verify that exact detail in the available evidence')
+  expect(prompt).toContain('Never turn uncertainty into a guess')
+  expect(prompt).toContain('screen did not change')
+  expect(prompt).toContain('do not tell the caller to press it again')
+  expect(prompt).toContain('not by itself a safety confirmation')
+  expect(prompt).toContain('placing it inside and closing the door must happen in separate replies')
+  expect(prompt).toContain('only one next physical action')
+  expect(prompt).toContain('loading clothes, closing a door')
+  expect(prompt).toContain('each repeated press as a separate action')
+  expect(prompt).toContain('displayed program number or name is still unknown')
+  expect(prompt).toContain('never invent an OK, Enter')
+  expect(prompt).toContain('stove-knob-to-burner mapping is unknown')
+  expect(prompt).toContain('are not stove-knob mapping confirmation')
+  expect(prompt).toContain('previous direction is unknown')
+  expect(prompt).toContain('the door is closed')
+  expect(prompt).toContain('Preserve every digit and order')
+  expect(prompt).toContain('Use Google Search only when')
+  expect(prompt).toContain('search_nearby_places only when')
+  expect(prompt).toContain('Default to simple Hindi')
+  expect(prompt).toContain('Carely is feminine')
+  expect(prompt).toContain('मैं मदद करूँगी')
+  expect(prompt).toContain("use the caller's landmark")
+  expect(prompt).toContain('video walkthrough')
 })
 
 test('removes speech-hostile formatting from caller-facing transcripts', () => {
@@ -99,10 +94,10 @@ test('routes Hindi appliance questions to the matching labeled guide', () => {
 })
 
 test('requires explicit confirmation before the voice agent saves a reminder', () => {
-  expect(CARELY_VOICE_INSTRUCTION).toContain('verified telephone caller metadata')
-  expect(CARELY_VOICE_INSTRUCTION).toContain('only after the caller clearly says yes')
-  expect(CARELY_VOICE_INSTRUCTION).toContain('create_personal_reminder')
-  expect(CARELY_VOICE_INSTRUCTION).toContain('reminder repeats daily')
+  const prompt = voiceInstruction([])
+  expect(prompt).toContain('only after the caller explicitly agrees')
+  expect(prompt).toContain('create_personal_reminder')
+  expect(prompt).toContain('Say it was saved only when the tool confirms it')
 })
 
 test('derives a valid family brief score instead of trusting a model total', () => {
@@ -133,11 +128,6 @@ test('collects family grounding and confirmed reminder actions from ADK events',
   expect(actions[0]?.summary).toBe('Saved Medicine for 9:00 AM')
 })
 
-test('merges cumulative and incremental live transcription updates', () => {
-  expect(mergeTranscription('Please press', 'Please press the red button')).toBe('Please press the red button')
-  expect(mergeTranscription('Please press ', 'the red button')).toBe('Please press the red button')
-})
-
 test('protects voice-session registration with the shared agent secret', async () => {
   const unauthorized = await app.request('/agent/session', {
     method: 'POST',
@@ -164,8 +154,7 @@ test('protects voice-session registration with the shared agent secret', async (
     expect(authorized.status).toBe(201)
     const { sessionId, inputSampleRate } = await authorized.json() as { sessionId: string; inputSampleRate: number }
     expect(inputSampleRate).toBe(24_000)
-    expect(readAgentSession(sessionId)).toMatchObject({
-      kind: 'browser_voice',
+    expect(takeBrowserVoiceSession(sessionId)).toMatchObject({
       ownerEmail: 'family@example.com',
     })
   } finally {
@@ -174,37 +163,25 @@ test('protects voice-session registration with the shared agent secret', async (
   }
 })
 
-test('validates Twilio webhooks and creates a bidirectional stream response', () => {
-  const url = 'https://carely.example/telephony/twilio/incoming'
-  const form = new FormData()
-  form.set('CallSid', `CA${'1'.repeat(32)}`)
-  form.set('From', '+919876543210')
-  const signed = `${url}CallSidCA${'1'.repeat(32)}From+919876543210`
-  const signature = createHmac('sha1', 'test-twilio-token').update(signed).digest('base64')
-
-  expect(validateTwilioWebhook(signature, url, form)).toBe(true)
-  expect(validateTwilioWebhook('invalid', url, form)).toBe(false)
-  const twiml = buildConnectedCallTwiML('wss://carely.example/telephony/twilio/media/', 'session-1')
-  expect(twiml).toContain('<Connect><Stream url="wss://carely.example/telephony/twilio/media/">')
-  expect(twiml).toContain('<Parameter name="sessionId" value="session-1"/>')
-})
-
-test('uses the configured public origin without leaking a local port', () => {
-  const previous = process.env.CARELY_API_PUBLIC_URL
-  process.env.CARELY_API_PUBLIC_URL = 'https://carely.example'
-  expect(twilioMediaUrl('http://localhost:3191/telephony/twilio/incoming')).toBe(
-    'wss://carely.example/telephony/twilio/media/',
-  )
-  if (previous === undefined) delete process.env.CARELY_API_PUBLIC_URL
-  else process.env.CARELY_API_PUBLIC_URL = previous
-})
-
-test('rejects unsigned inbound phone calls before caller lookup', async () => {
-  const form = new FormData()
-  form.set('CallSid', `CA${'1'.repeat(32)}`)
-  form.set('From', '+919876543210')
-  const response = await app.request('/telephony/twilio/incoming', { method: 'POST', body: form })
-  expect(response.status).toBe(403)
+test('requires Exotel credentials and rejects an unauthorized media connection', async () => {
+  const keys = ['EXOTEL_ACCOUNT_SID', 'EXOTEL_STREAM_SECRET', 'OPENAI_API_KEY'] as const
+  const previous = keys.map((key) => process.env[key])
+  try {
+    delete process.env.EXOTEL_ACCOUNT_SID
+    expect((await app.request('/telephony/exotel/media')).status).toBe(503)
+    process.env.EXOTEL_ACCOUNT_SID = 'test-account'
+    process.env.EXOTEL_STREAM_SECRET = 'test-secret'
+    process.env.OPENAI_API_KEY = 'test-key'
+    expect((await app.request('/telephony/exotel/media')).status).toBe(401)
+    const authorization = `Basic ${Buffer.from('carely:test-secret').toString('base64')}`
+    expect((await app.request('/telephony/exotel/media', { headers: { authorization } })).status).toBe(426)
+  } finally {
+    keys.forEach((key, index) => {
+      const value = previous[index]
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    })
+  }
 })
 
 test('keeps retrieved family context concise', () => {

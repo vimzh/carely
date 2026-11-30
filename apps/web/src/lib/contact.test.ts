@@ -4,7 +4,7 @@ import { normalizePhoneDigits, validateCareRecipient, validateContact, validateC
 import { careRecipientMemoryHash } from "@/lib/care-recipient-memory-hash";
 
 describe("contact validation", () => {
-  test("normalizes a saved caller ID for Twilio lookup", () => {
+  test("normalizes a saved caller ID for phone lookup", () => {
     expect(normalizePhoneDigits("+91 98765-43210")).toBe("919876543210");
   });
 

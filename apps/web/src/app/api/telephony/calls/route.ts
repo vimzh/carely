@@ -1,6 +1,6 @@
 // Starts and finishes authenticated carrier call activity for a resolved care recipient.
 import { isAgentAuthorized } from "@/lib/agent-secret";
-import { claimVoiceCallRecord, finishVoiceCallRecord, isPhoneCallId, startVoiceCallRecord } from "@/lib/calls-db";
+import { claimVoiceCallRecord, finishVoiceCallRecord, isPhoneCallId } from "@/lib/calls-db";
 import { normalizePhoneForCalls } from "@/lib/contact";
 import { findCareRecipientByPhone } from "@/lib/contacts-db";
 import { isGuestAccount } from "@/lib/guest-account";
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
 
   try {
     if (body.deliveryId !== undefined) {
-      if (!isReminderDeliveryId(body.deliveryId) || !body.callSid.startsWith("exotel-")) {
+      if (!isReminderDeliveryId(body.deliveryId)) {
         return Response.json({ error: "A valid reminder delivery is required." }, { status: 400 });
       }
       const delivery = getReminderCall(body.deliveryId);
@@ -46,11 +46,9 @@ export async function POST(request: Request) {
     }
     const match = findCareRecipientByPhone(body.phone);
     if (!match) return Response.json({ error: "This caller is not linked to a care recipient." }, { status: 404 });
-    if (body.callSid.startsWith("exotel-")) {
-      if (!claimVoiceCallRecord(match.ownerEmail, body.callSid)) {
-        return Response.json({ error: "This call was already opened." }, { status: 409 });
-      }
-    } else startVoiceCallRecord(match.ownerEmail, body.callSid);
+    if (!claimVoiceCallRecord(match.ownerEmail, body.callSid)) {
+      return Response.json({ error: "This call was already opened." }, { status: 409 });
+    }
     return Response.json({
       ownerEmail: match.ownerEmail,
       recipientId: match.recipient.id,
