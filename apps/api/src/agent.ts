@@ -1,11 +1,11 @@
 // Defines the Carely ADK agent and gives it access to the family's indexed context.
-import { FunctionTool, Gemini, getFunctionResponses, GOOGLE_SEARCH, InMemoryRunner, isFinalResponse, LiveRequestQueue, LlmAgent, stringifyContent, TruncatingContextCompactor } from '@google/adk'
-import { Modality, ThinkingLevel, Type } from '@google/genai'
+import { FunctionTool, Gemini, getFunctionResponses, GOOGLE_SEARCH, InMemoryRunner, isFinalResponse, LlmAgent, stringifyContent, TruncatingContextCompactor } from '@google/adk'
+import { ThinkingLevel, Type } from '@google/genai'
 
 import { listGuideContextRecords, searchFamilyContext } from './context-store'
 import type { ConversationAction } from './conversation-review'
 import { searchNearbyPlaces } from './nearby-places'
-import { CARELY_TEXT_INSTRUCTION, CARELY_VOICE_INSTRUCTION } from './prompts/carely'
+import { CARELY_TEXT_INSTRUCTION } from './prompts/carely'
 import { createPersonalReminder } from './reminders'
 
 const BASIC_QUESTION_PATTERNS = [
@@ -261,7 +261,6 @@ const carelyTools = [
 ]
 
 let textRunner: InMemoryRunner | undefined
-let voiceRunner: InMemoryRunner | undefined
 
 function getTextRunner() {
   return textRunner ??= new InMemoryRunner({
@@ -280,32 +279,6 @@ function getTextRunner() {
       contextCompactors: [new TruncatingContextCompactor({ threshold: 64, preserveLeadingEvents: 2 })],
     }),
   })
-}
-
-function getVoiceRunner() {
-  if (voiceRunner) return voiceRunner
-  const useVertex = process.env.GOOGLE_GENAI_USE_ENTERPRISE === 'true'
-    || process.env.GOOGLE_GENAI_USE_VERTEXAI === 'true'
-  const model = useVertex
-    ? new Gemini({
-        model: 'gemini-live-2.5-flash-native-audio',
-        vertexai: true,
-        project: process.env.GOOGLE_CLOUD_PROJECT,
-        location: 'us-central1',
-      })
-    : 'gemini-3.1-flash-live-preview'
-  voiceRunner = new InMemoryRunner({
-    appName: 'carely-voice',
-    agent: new LlmAgent({
-      name: 'carely_voice',
-      model,
-      description: 'A soft-spoken live guide for elderly family members.',
-      instruction: CARELY_VOICE_INSTRUCTION,
-      tools: carelyTools,
-      generateContentConfig: { maxOutputTokens: 2048 },
-    }),
-  })
-  return voiceRunner
 }
 
 export function sanitizeCallerFacingText(value: string) {
@@ -362,39 +335,6 @@ export async function askCarely(
   }
 
   throw new Error('Carely agent returned no response')
-}
-
-export function streamCarelyVoice(
-  sessionId: string,
-  userId: string,
-  liveRequestQueue: LiveRequestQueue,
-  abortSignal: AbortSignal,
-) {
-  return getVoiceRunner().runLive({
-    userId,
-    sessionId,
-    liveRequestQueue,
-    abortSignal,
-    runConfig: {
-      responseModalities: [Modality.AUDIO],
-      inputAudioTranscription: {},
-      outputAudioTranscription: {},
-      realtimeInputConfig: {
-        automaticActivityDetection: {
-          disabled: false,
-          prefixPaddingMs: 40,
-          silenceDurationMs: 650,
-        },
-      },
-      contextWindowCompression: {
-        triggerTokens: '25000',
-        slidingWindow: { targetTokens: '8000' },
-      },
-      speechConfig: {
-        voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Achernar' } },
-      },
-    },
-  })
 }
 
 function functionOutput(response: Record<string, unknown> | undefined) {

@@ -28,7 +28,7 @@ export function claimVoiceCallRecord(ownerEmail: string, id: string) {
 }
 
 export function isPhoneCallId(value: unknown): value is string {
-  return typeof value === "string" && /^(?:CA[A-Za-z0-9]{32}|exotel-[A-Za-z0-9_-]{1,90})$/.test(value);
+  return typeof value === "string" && /^exotel-[A-Za-z0-9_-]{1,90}$/.test(value);
 }
 
 export function finishVoiceCallRecord(ownerEmail: string, callId: string) {

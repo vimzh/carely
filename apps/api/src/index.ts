@@ -13,19 +13,8 @@ import { saveRecipientLocation } from './nearby-places'
 import { openAIKey } from './openai'
 import { VOICE_SAMPLE_RATE } from './openai-realtime'
 import { createVoiceSocketEvents } from './voice'
-import { createAgentSession, takeBrowserVoiceSession } from './session-store'
+import { createBrowserVoiceSession, takeBrowserVoiceSession } from './session-store'
 import { probeGuideVideoDuration } from './video-duration'
-import { createTwilioVoiceSocketEvents } from './twilio-voice'
-import {
-  buildConnectedCallTwiML,
-  buildRejectedCallTwiML,
-  buildUnavailableCallTwiML,
-  createTwilioCallSession,
-  resolveTwilioCaller,
-  twilioMediaUrl,
-  validateTwilioWebhook,
-  validateTwilioWebSocket,
-} from './twilio'
 
 const MAX_CONTEXT_BYTES = 10 * 1024 * 1024
 const MAX_GUIDE_ATTACHMENTS_BYTES = 40 * 1024 * 1024
@@ -121,53 +110,6 @@ app.get('/telephony/exotel/media/:deliveryId?', (c) => {
   if (deliveryId && !/^[a-f0-9-]{36}$/i.test(deliveryId)) return c.json({ error: 'Invalid reminder delivery' }, 400)
   return upgradeWebSocket(c, createExotelVoiceSocketEvents(deliveryId))
 })
-app.post('/telephony/twilio/incoming', async (c) => {
-  if (!process.env.TWILIO_AUTH_TOKEN) {
-    return c.json({ error: 'Twilio calling is not configured' }, 503)
-  }
-
-  const form = await c.req.formData().catch(() => null)
-  if (!form) return c.json({ error: 'Twilio sent an invalid request' }, 400)
-  if (!validateTwilioWebhook(c.req.header('x-twilio-signature'), c.req.url, form)) {
-    return c.json({ error: 'Invalid Twilio signature' }, 403)
-  }
-
-  const callerPhone = form.get('From')
-  const callSid = form.get('CallSid')
-  if (
-    typeof callerPhone !== 'string' ||
-    !/^\+[1-9]\d{6,14}$/.test(callerPhone) ||
-    typeof callSid !== 'string' ||
-    !/^CA[A-Za-z0-9]{32}$/.test(callSid)
-  ) {
-    return c.body(buildRejectedCallTwiML(), 200, { 'content-type': 'text/xml; charset=utf-8' })
-  }
-
-  try {
-    const caller = await resolveTwilioCaller(callerPhone, callSid)
-    if (!caller) {
-      return c.body(buildRejectedCallTwiML(), 200, { 'content-type': 'text/xml; charset=utf-8' })
-    }
-    const session = createTwilioCallSession(callSid, caller)
-    return c.body(
-      buildConnectedCallTwiML(twilioMediaUrl(c.req.url), session.sessionId),
-      200,
-      { 'content-type': 'text/xml; charset=utf-8' },
-    )
-  } catch (error) {
-    logRequestError('Could not start Carely telephone call', error)
-    return c.body(buildUnavailableCallTwiML(), 200, { 'content-type': 'text/xml; charset=utf-8' })
-  }
-})
-app.get('/telephony/twilio/media/', (c) => {
-  if (!process.env.TWILIO_AUTH_TOKEN) {
-    return c.json({ error: 'Twilio calling is not configured' }, 503)
-  }
-  if (!validateTwilioWebSocket(c.req.header('x-twilio-signature'), c.req.url)) {
-    return c.json({ error: 'Invalid Twilio signature' }, 403)
-  }
-  return upgradeWebSocket(c, createTwilioVoiceSocketEvents())
-})
 app.post('/agent/session', async (c) => {
   if (!process.env.CARELY_AGENT_SECRET) {
     return c.json({ error: 'Agent actions are not configured' }, 503)
@@ -183,14 +125,7 @@ app.post('/agent/session', async (c) => {
   }
   if (!openAIKey()) return c.json({ error: 'Voice mode needs an OpenAI API key.' }, 503)
 
-  const session = createAgentSession({
-    kind: 'browser_voice',
-    ownerEmail: ownerEmail.trim().toLowerCase(),
-    expiresAt: Date.now() + 10 * 60 * 1000,
-    callSid: null,
-    recipientId: null,
-    recipientName: null,
-  })
+  const session = createBrowserVoiceSession(ownerEmail.trim().toLowerCase(), Date.now() + 10 * 60 * 1000)
   return c.json({ sessionId: session.id, inputSampleRate: VOICE_SAMPLE_RATE }, 201)
 })
 app.get('/context', async (c) => {

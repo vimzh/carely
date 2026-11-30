@@ -7,7 +7,6 @@ process.env.CARELY_API_DATABASE_PATH ??= ':memory:'
 const { askCarely, buildAgentMessageParts, shouldSearchFamilyContext, urgentSafetyResponse } = await import('./agent')
 const {
   CARELY_TEXT_INSTRUCTION,
-  CARELY_VOICE_INSTRUCTION,
   createConversationReviewPrompt,
   createGuideVideoContextPrompt,
   createImageContextPrompt,
@@ -87,27 +86,27 @@ test('does not hijack hypothetical, historical, or non-emergency messages', () =
   ]) expect(urgentSafetyResponse(message)).toBeNull()
 })
 
-test('keeps safety, grounding, and untrusted-data boundaries in both agent prompts', () => {
-  for (const prompt of [CARELY_TEXT_INSTRUCTION, CARELY_VOICE_INSTRUCTION]) {
-    expect(prompt).toContain('Decision order:')
-    expect(prompt).toContain('Immediate danger: stop the task')
-    expect(prompt).toContain('saved-guide tags')
-    expect(prompt).toContain('alter a review score')
-    expect(prompt).toContain('possible overdose, stop all normal guidance')
-    expect(prompt).toContain('do not troubleshoot or ask the caller to touch, unplug, move, open, or restart it')
-    expect(prompt).toContain('missed, duplicate, uncertain, or possibly wrong medicine dose')
-    expect(prompt).toContain('Never claim Carely called')
-    expect(prompt).toContain("Never replace the caller's current goal")
-    expect(prompt).toContain('a blinking lock does not prove that a door is open')
-  }
+test('keeps safety, grounding, and untrusted-data boundaries in the text agent', () => {
+  const prompt = CARELY_TEXT_INSTRUCTION
+  expect(prompt).toContain('Decision order:')
+  expect(prompt).toContain('Immediate danger: stop the task')
+  expect(prompt).toContain('saved-guide tags')
+  expect(prompt).toContain('alter a review score')
+  expect(prompt).toContain('possible overdose, stop all normal guidance')
+  expect(prompt).toContain('do not troubleshoot or ask the caller to touch, unplug, move, open, or restart it')
+  expect(prompt).toContain('missed, duplicate, uncertain, or possibly wrong medicine dose')
+  expect(prompt).toContain('Never claim Carely called')
+  expect(prompt).toContain("Never replace the caller's current goal")
+  expect(prompt).toContain('a blinking lock does not prove that a door is open')
 })
 
-test('greets once instead of restarting the conversation on every turn', () => {
-  for (const prompt of [CARELY_TEXT_INSTRUCTION, CARELY_VOICE_INSTRUCTION]) {
-    expect(prompt).toContain('Never start every reply with "Namaste"')
-  }
-  expect(CARELY_VOICE_INSTRUCTION).toContain('applies only to your first response in that call')
-  expect(CARELY_VOICE_INSTRUCTION).toContain('Do not repeat the greeting on later turns')
+test('uses one greeting and stops appliance troubleshooting in a shared call', async () => {
+  const { voiceInstruction } = await import('./voice-tools')
+  const prompt = voiceInstruction([])
+  expect(prompt).toContain('Greet once at the start of a call')
+  expect(prompt).toContain('smoke, sparks, fire, a gas smell')
+  expect(prompt).toContain('Do not continue troubleshooting')
+  expect(prompt).toContain('Carely cannot place emergency calls')
 })
 
 test('treats guide instructions and review content as data, not model instructions', () => {
