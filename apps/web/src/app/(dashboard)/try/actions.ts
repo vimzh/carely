@@ -8,7 +8,7 @@ import { createConversationLog } from "@/lib/conversations-db";
 import { listGuides } from "@/lib/guides-db";
 
 const apiUrl = (process.env.CARELY_API_URL ?? "http://localhost:3001").replace(/\/$/, "");
-const publicApiUrl = (process.env.NEXT_PUBLIC_CARELY_API_URL ?? apiUrl).replace(/\/$/, "");
+const publicApiUrl = (process.env.NEXT_PUBLIC_CARELY_API_URL ?? process.env.CARELY_API_PUBLIC_URL ?? apiUrl).replace(/\/$/, "");
 
 async function getOwnerKey() {
   const user = (await auth())?.user;
