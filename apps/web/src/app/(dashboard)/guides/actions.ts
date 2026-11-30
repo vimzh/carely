@@ -14,7 +14,7 @@ import {
   type GuideAttachmentUpload,
 } from "@/lib/guides-db";
 import { normalizeGuideMimeType, parseGuideFiles, parseGuideInput, type GuideInput } from "@/lib/guides";
-import { guideVersion } from "@/lib/guide-version";
+import { guideVersion, isSampleGuideVersion } from "@/lib/guide-version";
 
 const apiUrl = (process.env.CARELY_API_URL ?? "http://localhost:3001").replace(/\/$/, "");
 
@@ -177,6 +177,8 @@ export async function isGuideReadyForVoice(guideId: string) {
   const email = await ownerEmail();
   const guide = email && getGuide(email, guideId);
   if (!email || !guide) return false;
+  const current = guideVersion(guide);
+  if (isSampleGuideVersion(current)) return true;
   try {
     const url = new URL(`${apiUrl}/context/guide/status`);
     url.searchParams.set("ownerEmail", email);
@@ -187,7 +189,6 @@ export async function isGuideReadyForVoice(guideId: string) {
     });
     if (!response.ok) return false;
     const body = await response.json() as { versions?: Array<{ id: string; revision: string }> };
-    const current = guideVersion(guide);
     return body.versions?.some(({ id, revision }) => id === guideId && revision === current.revision) ?? false;
   } catch {
     return false;
