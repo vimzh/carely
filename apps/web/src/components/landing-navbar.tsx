@@ -15,7 +15,7 @@ const mackinac = localFont({
 const links = [
   { label: "Home", href: "#carely-hero" },
   { label: "Use Cases", href: "#use-cases" },
-  { label: "Guide", href: "/guides" },
+  { label: "How it works", href: "/pitch" },
 ];
 
 export function LandingNavbar() {
@@ -40,12 +40,12 @@ export function LandingNavbar() {
           </span>
         </Link>
 
-        <div className="flex flex-1 items-center justify-center gap-3 sm:gap-8">
+        <div className="flex flex-1 items-center justify-center gap-2 sm:gap-8">
           {links.map(({ label, href }) => (
             <Link
               key={label}
               href={href}
-              className="whitespace-nowrap text-sm font-medium text-black transition-colors hover:text-primary sm:text-base"
+              className="text-center text-sm leading-tight font-medium text-black transition-colors hover:text-primary sm:text-base sm:whitespace-nowrap"
             >
               {label}
             </Link>
