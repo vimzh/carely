@@ -2,6 +2,8 @@ import { timingSafeEqual } from 'node:crypto'
 
 import { reviewConversation, type ConversationAction, type TranscriptEntry } from './conversation-review'
 
+import { openAIKey } from './openai'
+
 export type ExotelCall = { id: string; ownerEmail: string; deliveryId?: string; reminder?: { title: string; context: string } }
 
 export function validExotelStreamAuth(authorization: string | undefined) {
@@ -53,7 +55,7 @@ export async function finishExotelCall(
 }
 
 async function saveConversation(callId: string, ownerEmail: string, capture: Parameters<typeof reviewConversation>[0]) {
-  const review = process.env.GEMINI_API_KEY ? await reviewConversation(capture).catch(() => null) : null
+  const review = openAIKey() ? await reviewConversation(capture).catch(() => null) : null
   return sendToWeb('/api/conversations/agent', 'POST', {
     ownerEmail, callId, channel: 'phone', ...capture, review, reviewStatus: review ? 'complete' : 'failed',
   })

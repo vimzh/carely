@@ -1,4 +1,4 @@
-// Sends confirmed reminder actions from the ADK agent to Carely's web database.
+// Sends confirmed reminder actions from the assistant to Carely's web database.
 export async function createPersonalReminder(input: {
   ownerEmail: string
   recipientName: string

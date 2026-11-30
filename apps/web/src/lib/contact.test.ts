@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
 import { normalizePhoneDigits, validateCareRecipient, validateContact, validateContactUpdate } from "@/lib/contact";
-import { careRecipientMemoryHash } from "@/lib/care-recipient-memory-hash";
 
 describe("contact validation", () => {
   test("normalizes a saved caller ID for phone lookup", () => {
@@ -53,24 +52,6 @@ describe("contact validation", () => {
       dislikes: "Being rushed",
       instructions: "Speak slowly in Hindi.",
     });
-  });
-
-  test("resynchronizes only when agent-visible profile fields change", () => {
-    const recipient = {
-      name: "Dadaji",
-      relationship: "Grandfather",
-      phone: "+91 98765 43210",
-      address: "Village Road, Haryana",
-      latitude: 29.0588,
-      longitude: 76.0856,
-      likes: "Cricket",
-      dislikes: "Being rushed",
-      instructions: "Speak slowly in Hindi.",
-    };
-    const changedPhone = { ...recipient, phone: "" };
-    expect(careRecipientMemoryHash(changedPhone)).toBe(careRecipientMemoryHash(recipient));
-    expect(careRecipientMemoryHash({ ...recipient, latitude: 29.1 })).not.toBe(careRecipientMemoryHash(recipient));
-    expect(careRecipientMemoryHash({ ...recipient, likes: "Tea" })).not.toBe(careRecipientMemoryHash(recipient));
   });
 
   test("requires map coordinates when a home address is added", () => {

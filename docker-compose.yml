@@ -1,0 +1,84 @@
+services:
+  init-secrets:
+    image: node:22-bookworm-slim
+    command:
+      - node
+      - -e
+      - |
+        const { randomBytes } = require('node:crypto');
+        const { existsSync, readFileSync, renameSync, writeFileSync } = require('node:fs');
+        for (const name of ['auth', 'agent']) {
+          const path = '/run/carely/' + name;
+          if (existsSync(path) && /^[a-f0-9]{64}$/.test(readFileSync(path, 'utf8'))) continue;
+          writeFileSync(path + '.tmp', randomBytes(32).toString('hex'), { mode: 0o400 });
+          renameSync(path + '.tmp', path);
+        }
+    volumes:
+      - runtime-secrets:/run/carely
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    depends_on:
+      init-secrets:
+        condition: service_completed_successfully
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      CARELY_WEB_ORIGIN: ${CARELY_WEB_ORIGIN:-http://localhost:${CARELY_WEB_PORT:-3080}}
+      CARELY_WEB_INTERNAL_URL: http://web:8080
+    command:
+      - sh
+      - -ec
+      - |
+        CARELY_AGENT_SECRET=$$(cat /run/carely/agent)
+        export CARELY_AGENT_SECRET
+        exec bun run dist/index.js
+    volumes:
+      - api-data:/app/data
+      - runtime-secrets:/run/carely:ro
+    healthcheck:
+      test: ["CMD", "bun", "-e", "const r = await fetch('http://127.0.0.1:8080/health'); if (!r.ok) process.exit(1)"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        CARELY_VOICE_PROXY_TARGET: http://api:8080
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${CARELY_WEB_PORT:-3080}:8080"
+    environment:
+      AUTH_TRUST_HOST: "true"
+      CARELY_API_URL: http://api:8080
+      CARELY_VOICE_PROXY_TARGET: http://api:8080
+      CARELY_GUEST_ACCESS: ${CARELY_GUEST_ACCESS:-true}
+    command:
+      - sh
+      - -ec
+      - |
+        AUTH_SECRET=$$(cat /run/carely/auth)
+        CARELY_AGENT_SECRET=$$(cat /run/carely/agent)
+        export AUTH_SECRET CARELY_AGENT_SECRET
+        exec node node_modules/next/dist/bin/next start
+    volumes:
+      - web-data:/app/apps/web/data
+      - runtime-secrets:/run/carely:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/').then(r => { if (!r.ok) process.exit(1); })"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
+
+volumes:
+  runtime-secrets:
+  api-data:
+  web-data:

@@ -1,4 +1,4 @@
-// Validates uploaded guide-video duration with ffprobe before any Gemini call.
+// Validates uploaded guide-video duration with ffprobe before model processing.
 import { mkdtemp, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

@@ -8,8 +8,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@google/adk": "^2.0.0",
-    "@google/genai": "^2.18.0",
     "hono": "^4.13.2"
   },
   "devDependencies": {

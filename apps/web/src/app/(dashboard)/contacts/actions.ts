@@ -1,10 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { after } from "next/server";
 
 import { auth } from "@/auth";
-import { syncCareRecipientMemory } from "@/lib/care-recipient-memory";
 import type { CareRecipientInput, ContactInput } from "@/lib/contact";
 import { validateCareRecipient, validateContact, validateContactUpdate } from "@/lib/contact";
 import {
@@ -92,7 +90,6 @@ export async function createCareRecipient(input: CareRecipientInput) {
 
   try {
     const recipient = insertCareRecipient(email, validated);
-    after(() => syncCareRecipientMemory(email, recipient.id));
     revalidatePath("/contacts");
     return { ok: true as const, recipient };
   } catch (error) {
@@ -121,7 +118,6 @@ export async function updateCareRecipient(recipientId: string, input: CareRecipi
       return { ok: false as const, error: "Care recipient not found." };
     }
     const recipient = patchCareRecipient(email, recipientId, validated);
-    after(() => syncCareRecipientMemory(email, recipient.id));
     revalidatePath("/contacts");
     return { ok: true as const, recipient };
   } catch (error) {
