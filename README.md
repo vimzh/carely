@@ -80,15 +80,15 @@ Carely is a Bun and TypeScript monorepo with two applications:
 
 ## Run with Docker
 
-With Docker and Docker Compose installed, run this from the repository root.
+Run this from the repository root with Docker Desktop in Linux container mode, or with Docker Engine and the Compose plugin. The first build downloads the images and dependencies.
 
 ```bash
 docker compose up --build
 ```
 
-Open **http://localhost:3080**. Select **Test Carely** to enter as a guest. The dashboard, sample guides, and product introduction are available without an account or API key. Compose generates the local session secrets and keeps dashboard data in Docker volumes.
+Open **http://localhost:3080**. Select **Test Carely** to enter as a guest. You can browse the sample guides and save profiles, guides, and reminders without an account or API key. The test page explains the availability of live voice and text. Automatic phone calls require Exotel setup.
 
-To try live voice or text replies, copy [.env.example](.env.example) to `.env`, set `OPENAI_API_KEY`, and run the same command again. Use the localhost address above for the microphone. The website carries browser audio on the same port. Without an OpenAI key, the test page shows a setup message when you start an AI feature.
+For live voice and text, copy [.env.example](.env.example) to `.env`, set `OPENAI_API_KEY`, and run the same command again. Use the localhost address above for microphone access. If port 3080 is occupied, set `CARELY_WEB_PORT` in `.env` to a free port and open that port instead.
 
 Use `docker compose down` to stop the services while keeping the saved data.
 
