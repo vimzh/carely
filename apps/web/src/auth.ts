@@ -3,9 +3,7 @@ import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 
 export const googleSignInEnabled = Boolean(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET);
-export const guestSignInEnabled = process.env.CARELY_GUEST_ACCESS === undefined
-  ? process.env.NODE_ENV === "development"
-  : process.env.CARELY_GUEST_ACCESS === "true";
+export const guestSignInEnabled = process.env.CARELY_GUEST_ACCESS !== "false";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [

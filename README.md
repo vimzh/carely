@@ -132,7 +132,7 @@ NEXT_PUBLIC_CARELY_PLACES_ENABLED=false
 CARELY_REMINDER_SCHEDULER_ENABLED=false
 ```
 
-In local development, select **Test Carely → Continue as guest** to open the sample dashboard without a Google account. Guests have separate sessions and sample data. Set `CARELY_GUEST_ACCESS=true` to enable guest access in a hosted preview or `CARELY_GUEST_ACCESS=false` to disable it locally. Guest sessions still use `AUTH_SECRET`.
+Select **Test Carely → Continue as guest** to open the sample dashboard without a Google account. Guests have separate sessions and sample data. Guest access is enabled by default. Set `CARELY_GUEST_ACCESS=false` to disable it. Guest sessions use `AUTH_SECRET`.
 
 Configure the required API values in `apps/api/.env`:
 
