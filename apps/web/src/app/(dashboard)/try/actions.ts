@@ -8,7 +8,7 @@ import { createConversationLog } from "@/lib/conversations-db";
 import { listGuides } from "@/lib/guides-db";
 
 const apiUrl = (process.env.CARELY_API_URL ?? "http://localhost:3001").replace(/\/$/, "");
-const publicApiUrl = (process.env.NEXT_PUBLIC_CARELY_API_URL ?? process.env.CARELY_API_PUBLIC_URL ?? apiUrl).replace(/\/$/, "");
+const publicApiUrl = (process.env.NEXT_PUBLIC_CARELY_API_URL ?? apiUrl).replace(/\/$/, "");
 
 async function getOwnerKey() {
   const user = (await auth())?.user;
@@ -86,12 +86,12 @@ export async function startVoiceCall() {
     }
 
     const callId = startVoiceCallRecord(ownerEmail);
-    const websocketUrl = publicApiUrl.replace(/^http/, "ws");
+    const websocketOrigin = process.env.CARELY_VOICE_PROXY_TARGET ? "" : publicApiUrl.replace(/^http/, "ws");
     return {
       ok: true as const,
       callId,
       inputSampleRate: body.inputSampleRate,
-      websocketUrl: `${websocketUrl}/agent/voice?sessionId=${encodeURIComponent(body.sessionId)}`,
+      websocketUrl: `${websocketOrigin}/agent/voice?sessionId=${encodeURIComponent(body.sessionId)}`,
     };
   } catch (error) {
     console.error("Could not start Carely voice session", error);

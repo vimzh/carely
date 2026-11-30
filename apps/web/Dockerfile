@@ -12,6 +12,7 @@ FROM node:22-bookworm-slim
 
 WORKDIR /app
 COPY --from=dependencies /app ./
+ARG CARELY_VOICE_PROXY_TARGET
 RUN cd apps/web && node node_modules/next/dist/bin/next build
 
 WORKDIR /app/apps/web
