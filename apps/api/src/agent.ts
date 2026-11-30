@@ -8,10 +8,6 @@ import { searchNearbyPlaces } from './nearby-places'
 import { CARELY_TEXT_INSTRUCTION, CARELY_VOICE_INSTRUCTION } from './prompts/carely'
 import { createPersonalReminder } from './reminders'
 
-if (!process.env.GEMINI_API_KEY) {
-  throw new Error('GEMINI_API_KEY is required to run the Carely agent')
-}
-
 const BASIC_QUESTION_PATTERNS = [
   /^(?:hello|hi|hey|good (?:morning|afternoon|evening))\b/,
   /^(?:thanks|thank you)\b/,
@@ -264,45 +260,53 @@ const carelyTools = [
   GOOGLE_SEARCH,
 ]
 
-const carelyAgent = new LlmAgent({
-  name: 'carely',
-  model: new Gemini({ model: 'gemini-3.5-flash-lite' }),
-  description: 'A patient voice companion for elderly family members.',
-  instruction: CARELY_TEXT_INSTRUCTION,
-  tools: carelyTools,
-  generateContentConfig: {
-    maxOutputTokens: 2048,
-    temperature: 0.2,
-    thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
-  },
-  contextCompactors: [new TruncatingContextCompactor({ threshold: 64, preserveLeadingEvents: 2 })],
-})
+let textRunner: InMemoryRunner | undefined
+let voiceRunner: InMemoryRunner | undefined
 
-const runner = new InMemoryRunner({ agent: carelyAgent, appName: 'carely' })
+function getTextRunner() {
+  return textRunner ??= new InMemoryRunner({
+    appName: 'carely',
+    agent: new LlmAgent({
+      name: 'carely',
+      model: new Gemini({ model: 'gemini-3.5-flash-lite' }),
+      description: 'A patient voice companion for elderly family members.',
+      instruction: CARELY_TEXT_INSTRUCTION,
+      tools: carelyTools,
+      generateContentConfig: {
+        maxOutputTokens: 2048,
+        temperature: 0.2,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
+      },
+      contextCompactors: [new TruncatingContextCompactor({ threshold: 64, preserveLeadingEvents: 2 })],
+    }),
+  })
+}
 
-const useVertex = process.env.GOOGLE_GENAI_USE_ENTERPRISE === 'true'
-  || process.env.GOOGLE_GENAI_USE_VERTEXAI === 'true'
-const voiceModel = useVertex
-  ? new Gemini({
-      model: 'gemini-live-2.5-flash-native-audio',
-      vertexai: true,
-      project: process.env.GOOGLE_CLOUD_PROJECT,
-      location: 'us-central1',
-    })
-  : 'gemini-3.1-flash-live-preview'
-
-const carelyVoiceAgent = new LlmAgent({
-  name: 'carely_voice',
-  model: voiceModel,
-  description: 'A soft-spoken live guide for elderly family members.',
-  instruction: CARELY_VOICE_INSTRUCTION,
-  tools: carelyTools,
-  generateContentConfig: {
-    maxOutputTokens: 2048,
-  },
-})
-
-const voiceRunner = new InMemoryRunner({ agent: carelyVoiceAgent, appName: 'carely-voice' })
+function getVoiceRunner() {
+  if (voiceRunner) return voiceRunner
+  const useVertex = process.env.GOOGLE_GENAI_USE_ENTERPRISE === 'true'
+    || process.env.GOOGLE_GENAI_USE_VERTEXAI === 'true'
+  const model = useVertex
+    ? new Gemini({
+        model: 'gemini-live-2.5-flash-native-audio',
+        vertexai: true,
+        project: process.env.GOOGLE_CLOUD_PROJECT,
+        location: 'us-central1',
+      })
+    : 'gemini-3.1-flash-live-preview'
+  voiceRunner = new InMemoryRunner({
+    appName: 'carely-voice',
+    agent: new LlmAgent({
+      name: 'carely_voice',
+      model,
+      description: 'A soft-spoken live guide for elderly family members.',
+      instruction: CARELY_VOICE_INSTRUCTION,
+      tools: carelyTools,
+      generateContentConfig: { maxOutputTokens: 2048 },
+    }),
+  })
+  return voiceRunner
+}
 
 export function sanitizeCallerFacingText(value: string) {
   return value
@@ -321,6 +325,7 @@ export async function askCarely(
   const urgentResponse = urgentSafetyResponse(message)
   if (urgentResponse) return { response: urgentResponse, sources: [], actions: [] }
   const runnerSessionId = priorTranscript.length ? crypto.randomUUID() : sessionId
+  const runner = getTextRunner()
   await runner.sessionService.getOrCreateSession({ appName: 'carely', userId, sessionId: runnerSessionId })
   const sources = new Set<string>()
   const actions: ConversationAction[] = []
@@ -365,7 +370,7 @@ export function streamCarelyVoice(
   liveRequestQueue: LiveRequestQueue,
   abortSignal: AbortSignal,
 ) {
-  return voiceRunner.runLive({
+  return getVoiceRunner().runLive({
     userId,
     sessionId,
     liveRequestQueue,

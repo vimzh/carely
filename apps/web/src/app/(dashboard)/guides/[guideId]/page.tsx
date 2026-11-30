@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { GuideDetail } from "@/components/guide-detail";
 import { getGuide } from "@/lib/guides-db";
+import { isGuideReadyForVoice } from "../actions";
 
 export default async function GuidePage({
   params,
@@ -17,5 +18,5 @@ export default async function GuidePage({
   const guide = getGuide(ownerEmail, guideId);
   if (!guide) notFound();
 
-  return <GuideDetail guide={guide} />;
+  return <GuideDetail guide={guide} readyForVoice={await isGuideReadyForVoice(guideId)} />;
 }

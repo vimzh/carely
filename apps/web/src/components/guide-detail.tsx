@@ -5,23 +5,24 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { ArrowLeft, Check, MoreVertical, Save, Trash2 } from "lucide-react";
 
-import { deleteGuide, deleteGuideAttachment, updateGuide } from "@/app/(dashboard)/guides/actions";
+import { deleteGuide, deleteGuideAttachment, prepareGuideForVoice, updateGuide } from "@/app/(dashboard)/guides/actions";
 import { GuideContentFields } from "@/components/guide-content-fields";
 import { GuideReferencePhoto } from "@/components/guide-reference-photo";
 import { Button } from "@/components/ui/button";
 import type { Guide } from "@/lib/guides";
 
-export function GuideDetail({ guide }: { guide: Guide }) {
-  return <GuideEditor guide={guide} />;
+export function GuideDetail({ guide, readyForVoice }: { guide: Guide; readyForVoice: boolean }) {
+  return <GuideEditor guide={guide} readyForVoice={readyForVoice} />;
 }
 
-function GuideEditor({ guide }: { guide: Guide }) {
+function GuideEditor({ guide, readyForVoice }: { guide: Guide; readyForVoice: boolean }) {
   const router = useRouter();
   const [title, setTitle] = useState(guide.title);
   const [note, setNote] = useState(guide.note);
   const [context, setContext] = useState(guide.context);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [preparingVoice, setPreparingVoice] = useState(false);
   const [deletingAttachmentId, setDeletingAttachmentId] = useState<string>();
   const [error, setError] = useState("");
 
@@ -39,6 +40,7 @@ function GuideEditor({ guide }: { guide: Guide }) {
     }
 
     setSaved(true);
+    if (result.indexingWarning) setError(result.indexingWarning);
     router.refresh();
   }
 
@@ -64,7 +66,22 @@ function GuideEditor({ guide }: { guide: Guide }) {
       setError(result.error);
       return;
     }
+    if (result.indexingWarning) setError(result.indexingWarning);
     router.refresh();
+  }
+
+  async function prepareVoice() {
+    setError("");
+    setPreparingVoice(true);
+    try {
+      const result = await prepareGuideForVoice(guide.id);
+      if (!result.ok) setError(result.error);
+      router.refresh();
+    } catch {
+      setError("Could not prepare this guide for voice. Try again.");
+    } finally {
+      setPreparingVoice(false);
+    }
   }
 
   return (
@@ -145,6 +162,13 @@ function GuideEditor({ guide }: { guide: Guide }) {
         </section>
 
         {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
+        <div className="flex items-center gap-3 text-sm text-muted-foreground" aria-live="polite">
+          {readyForVoice ? "Ready for voice" : (
+            <Button type="button" variant="outline" disabled={preparingVoice || saving || Boolean(deletingAttachmentId)} onClick={prepareVoice}>
+              {preparingVoice ? "Preparing for voice…" : "Prepare for voice"}
+            </Button>
+          )}
+        </div>
         <div className="flex items-center justify-end gap-3 border-t pt-6">
           {saved && (
             <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground" role="status">
@@ -152,7 +176,7 @@ function GuideEditor({ guide }: { guide: Guide }) {
               Saved
             </span>
           )}
-          <Button type="submit" disabled={saving}>
+          <Button type="submit" disabled={saving || preparingVoice || Boolean(deletingAttachmentId)}>
             <Save aria-hidden="true" />
             {saving ? "Saving…" : "Save changes"}
           </Button>
