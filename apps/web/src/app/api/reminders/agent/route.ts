@@ -1,4 +1,4 @@
-// Accepts authenticated reminder writes from the Carely ADK agent.
+// Accepts authenticated reminder writes from the Carely assistant.
 import { revalidatePath } from "next/cache";
 
 import { isAgentAuthorized } from "@/lib/agent-secret";

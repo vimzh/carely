@@ -30,7 +30,7 @@ const faqs = [
   {
     question: "Can Carely speak Hindi?",
     answer:
-      "Carely is designed to speak in the language your family is comfortable with, including Hindi, so they do not need to understand English instructions.",
+      "Yes. Carely is designed to speak the language your family feels most comfortable using. You can speak Hindi, Tamil, Bengali, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi, or Urdu. You can also speak English or ask Carely to switch languages.",
   },
   {
     question: "Is Carely an emergency service?",

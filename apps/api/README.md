@@ -31,7 +31,7 @@ EXOTEL_STREAM_SECRET=
 
 Use the same Exotel account and stream secret as the API. Families choose the recipient, time, and message in **Reminders**. The web service asks Exotel to dial when a reminder is due. Carely associates the stream with that reminder and tracks status updates after Exotel accepts the request. The saved reply records what the recipient said.
 
-The provider paths have been tested with simulated Exotel messages and live OpenAI. Before using a real phone, verify both call directions with your approved account, with consent from the people receiving reminders.
+Before using a real phone, verify both call directions with your approved account and get consent from the people receiving reminders.
 
 To install dependencies:
 ```sh

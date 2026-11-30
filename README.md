@@ -20,14 +20,14 @@ Open [http://localhost:3080](http://localhost:3080) and select **Test Carely** t
 
 ### Optional live features
 
-For browser voice and text, copy [.env.example](.env.example) to `.env`, set `OPENAI_API_KEY`, and run the same command again. The key also enables automatic voice preparation for saved guides. The key-free preview explains availability and lets you explore the dashboard. Phone calls require separate [Exotel setup](apps/api/README.md#connect-an-exotel-phone-number).
+For browser voice and text, copy [.env.example](.env.example) to `.env`, set `OPENAI_API_KEY`, and run the same command again. The key also enables automatic voice preparation for saved guides. The dashboard opens without a key. Carely shows a setup message when you try a feature that needs one. Phone calls require separate [Exotel setup](apps/api/README.md#connect-an-exotel-phone-number).
 
 Use Docker Desktop with Linux containers or Docker Engine with the Compose plugin. If port 3080 is already in use, set `CARELY_WEB_PORT` in `.env` and open the new port. Use `docker compose down` to stop the app and keep its saved data.
 
 See the [Round 2 prototype overview](README.hackathon.md).
 
 <p align="center">
-  <img src="docs/devpost/carely-poster.png" alt="Carely connects a basic phone to a family-managed voice companion" width="100%" />
+  <img src="docs/carely-poster.png" alt="Carely connects a basic phone to a family-managed voice companion" width="100%" />
 </p>
 
 ## The idea
@@ -64,7 +64,11 @@ They may already have their child's number saved and still hesitate to call. Sma
 - OpenAI web search can support current public information. Nearby Google Places assistance is available behind an explicit opt-in flag.
 - Callers can create daily reminders only after confirming the person, time, and message.
 - The dashboard stores owner-scoped contacts, care recipients, guides, reminders, transcripts, sources, actions, summaries, and conversation reviews.
-- The Exotel connection authenticates phone streams and saves completed conversations. Exotel carrier events were simulated for this prototype.
+- The Exotel connection authenticates phone streams and saves completed conversations.
+
+## Speak in a familiar language
+
+Carely can respond in **10 Indian languages** in browser voice. You can speak Hindi (including Hinglish), Tamil, Bengali, Telugu, Kannada, Malayalam, Marathi, Gujarati, Punjabi, or Urdu. English is also available. Start speaking naturally or ask Carely to switch to your preferred language.
 
 ## Personal context without guessing
 
@@ -74,11 +78,13 @@ Guide edits replace their matching memory, and guide deletion removes it. The ag
 
 ## Architecture
 
+![Carely architecture showing how ordinary phones and the browser connect to the assistant and family guide search](docs/carely-architecture.png)
+
 Carely is a Bun and TypeScript monorepo with two applications:
 
 - **Next.js web app:** guest access and Google sign-in, the family dashboard, browser text and voice testing, SQLite-backed family records, and the reminder worker.
 - **Hono API:** OpenAI Realtime for voice, OpenAI Responses for text and reviews, OpenAI Vector Stores for guides, and Exotel for phone connections.
-- **Phone bridge:** Authenticated Exotel streams attach to the caller's family or the scheduled reminder. Exotel relays audio to and from the same OpenAI session used in the browser.
+- **Phone bridge:** Authenticated Exotel streams attach to the caller's family or the scheduled reminder. Exotel relays audio to and from the same OpenAI Realtime assistant that powers browser voice.
 - **Conversation record:** Transcripts, retrieved source names, and confirmed reminder actions are reviewed and returned to the dashboard under the authenticated family owner.
 
 ## Built with
