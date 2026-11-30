@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 
 import { Hono } from 'hono'
-import { upgradeWebSocket, websocket } from 'hono/bun'
+import { getBunServer, upgradeWebSocket, websocket } from 'hono/bun'
 
 import { askCarely } from './agent'
 import { normalizeConversationReviewInput, reviewConversation } from './conversation-review'
@@ -207,6 +207,9 @@ app.post('/context/guide', async (c) => {
   }
 
   if (!openAIKey()) return c.json({ error: 'Set OPENAI_API_KEY to index this guide.' }, 503)
+
+  // Keep this upload open for the guide's 180-second indexing budget.
+  if (c.env) getBunServer<Bun.Server<unknown>>(c)?.timeout(c.req.raw, 200)
 
   try {
     await Promise.all(videos.map(probeGuideVideoDuration))
