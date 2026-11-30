@@ -59,7 +59,7 @@ test('keeps elder-friendly behavior in the text agent', () => {
   expect(prompt).toContain('Preserve every digit and order')
   expect(prompt).toContain('Use search_public_web only when')
   expect(prompt).toContain('search_nearby_places only when')
-  expect(prompt).toContain('Default to simple Hindi')
+  expect(prompt).toContain('uses in their latest substantive message')
   expect(prompt).toContain('Carely is feminine')
   expect(prompt).toContain('मैं मदद करूँगी')
   expect(prompt).toContain("use the caller's landmark")
