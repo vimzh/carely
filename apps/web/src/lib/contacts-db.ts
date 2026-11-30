@@ -1,6 +1,7 @@
-import { normalizePhoneDigits, type CareRecipient, type CareRecipientInput, type Contact, type ContactInput } from "@/lib/contact";
+import { normalizePhoneForCalls, type CareRecipient, type CareRecipientInput, type Contact, type ContactInput } from "@/lib/contact";
 import { careRecipientMemoryHash } from "@/lib/care-recipient-memory-hash";
 import { database } from "@/lib/database";
+import { isGuestAccount } from "@/lib/guest-account";
 
 database.exec(`
   CREATE TABLE IF NOT EXISTS contact_owners (
@@ -391,8 +392,8 @@ export function findCareRecipientByName(ownerEmail: string, name: string): CareR
 }
 
 export function findCareRecipientByPhone(phone: string): { ownerEmail: string; recipient: CareRecipient } | null {
-  const digits = normalizePhoneDigits(phone);
-  if (digits.length < 7 || digits.length > 15) return null;
+  const number = normalizePhoneForCalls(phone);
+  if (!number) return null;
 
   const rows = database.prepare(`
     SELECT owner_email, id, name, relationship, phone, address, latitude, longitude, likes, dislikes, instructions
@@ -400,7 +401,7 @@ export function findCareRecipientByPhone(phone: string): { ownerEmail: string; r
     WHERE phone <> ''
     ORDER BY created_at, id
   `).all() as Array<Record<string, unknown>>;
-  const matches = rows.filter((row) => normalizePhoneDigits(String(row.phone)) === digits);
+  const matches = rows.filter((row) => !isGuestAccount(String(row.owner_email)) && normalizePhoneForCalls(String(row.phone)) === number);
   if (matches.length > 1) throw new Error("This phone number is linked to more than one care recipient.");
   if (!matches[0]) return null;
   return { ownerEmail: String(matches[0].owner_email), recipient: toCareRecipient(matches[0]) };

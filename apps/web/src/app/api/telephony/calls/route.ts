@@ -1,11 +1,7 @@
-// Starts and finishes authenticated Twilio call activity for a resolved care recipient.
+// Starts and finishes authenticated carrier call activity for a resolved care recipient.
 import { isAgentAuthorized } from "@/lib/agent-secret";
-import { finishVoiceCallRecord, startVoiceCallRecord } from "@/lib/calls-db";
+import { claimVoiceCallRecord, finishVoiceCallRecord, isPhoneCallId, startVoiceCallRecord } from "@/lib/calls-db";
 import { findCareRecipientByPhone } from "@/lib/contacts-db";
-
-function isCallSid(value: unknown): value is string {
-  return typeof value === "string" && /^CA[A-Za-z0-9]{32}$/.test(value);
-}
 
 function authorize(request: Request) {
   try {
@@ -22,14 +18,18 @@ export async function POST(request: Request) {
   if (!authorized) return Response.json({ error: "Unauthorized." }, { status: 401 });
 
   const body = await request.json().catch(() => null) as { callSid?: unknown; phone?: unknown } | null;
-  if (typeof body?.phone !== "string" || !isCallSid(body.callSid)) {
+  if (typeof body?.phone !== "string" || !isPhoneCallId(body.callSid)) {
     return Response.json({ error: "A valid caller phone number and call SID are required." }, { status: 400 });
   }
 
   try {
     const match = findCareRecipientByPhone(body.phone);
     if (!match) return Response.json({ error: "This caller is not linked to a care recipient." }, { status: 404 });
-    startVoiceCallRecord(match.ownerEmail, body.callSid);
+    if (body.callSid.startsWith("exotel-")) {
+      if (!claimVoiceCallRecord(match.ownerEmail, body.callSid)) {
+        return Response.json({ error: "This call was already opened." }, { status: 409 });
+      }
+    } else startVoiceCallRecord(match.ownerEmail, body.callSid);
     return Response.json({
       ownerEmail: match.ownerEmail,
       recipientId: match.recipient.id,
@@ -50,7 +50,7 @@ export async function PATCH(request: Request) {
 
   const body = await request.json().catch(() => null) as { callSid?: unknown; ownerEmail?: unknown } | null;
   const ownerEmail = typeof body?.ownerEmail === "string" ? body.ownerEmail.trim().toLowerCase() : "";
-  if (!ownerEmail || ownerEmail.length > 320 || !isCallSid(body?.callSid)) {
+  if (!ownerEmail || ownerEmail.length > 320 || !isPhoneCallId(body?.callSid)) {
     return Response.json({ error: "A valid family owner and call SID are required." }, { status: 400 });
   }
 
