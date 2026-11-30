@@ -399,6 +399,8 @@ app.post('/context/recipient', async (c) => {
   }
 
   try {
+    saveRecipientLocation(ownerEmail, { recipientId, recipientName: name, address, latitude, longitude })
+    if (!process.env.GEMINI_API_KEY?.trim()) return c.json({ indexed: false })
     const document = await ingestCareRecipientContext(ownerEmail, {
       recipientId,
       name,
@@ -410,14 +412,7 @@ app.post('/context/recipient', async (c) => {
       dislikes,
       instructions,
     })
-    saveRecipientLocation(ownerEmail, {
-      recipientId,
-      recipientName: name,
-      address,
-      latitude,
-      longitude,
-    })
-    return c.json({ document }, 201)
+    return c.json({ indexed: true, document }, 201)
   } catch (error) {
     logRequestError('Could not save care recipient context', error)
     return c.json({ error: 'Could not save care recipient context' }, 502)

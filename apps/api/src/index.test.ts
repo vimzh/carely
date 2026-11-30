@@ -491,6 +491,27 @@ test('protects care-recipient memory and validates it before calling Gemini', as
   })
 })
 
+test('saves a profile location when the optional Gemini index is disabled', async () => {
+  const previous = process.env.GEMINI_API_KEY
+  delete process.env.GEMINI_API_KEY
+  try {
+    const ownerEmail = 'keyless-profile@example.test'
+    const save = (location: { address: string; latitude: number | null; longitude: number | null }) => app.request('/context/recipient', {
+      method: 'POST',
+      headers: { ...contextHeaders, 'content-type': 'application/json' },
+      body: JSON.stringify({ ownerEmail, recipientId: 'test-profile', name: 'Test recipient', ...location }),
+    })
+    const response = await save({ address: 'Test address', latitude: 19, longitude: 72 })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ indexed: false })
+    expect(resolveRecipientLocation(ownerEmail).location?.address).toBe('Test address')
+    expect((await save({ address: '', latitude: null, longitude: null })).status).toBe(200)
+    expect(resolveRecipientLocation(ownerEmail).location).toBeNull()
+  } finally {
+    if (previous !== undefined) process.env.GEMINI_API_KEY = previous
+  }
+})
+
 test('normalizes common media MIME aliases', async () => {
   expect(normalizeContextMimeType('audio/x-aiff')).toBe('audio/aiff')
   expect(normalizeContextMimeType('video/mp4')).toBe('video/mp4')
