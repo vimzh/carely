@@ -1,11 +1,9 @@
 import { redirect } from "next/navigation";
-import { after } from "next/server";
 
 import { auth } from "@/auth";
 import { CareRecipientsManager } from "@/components/care-recipients-manager";
 import { ContactsManager } from "@/components/contacts-manager";
 import { DashboardPageHeader } from "@/components/dashboard-page-header";
-import { syncPendingCareRecipientMemory } from "@/lib/care-recipient-memory";
 import { listCareRecipients, listContacts } from "@/lib/contacts-db";
 
 export default async function ContactsPage() {
@@ -13,7 +11,6 @@ export default async function ContactsPage() {
   const ownerEmail = session?.user?.email?.trim().toLowerCase();
   if (!ownerEmail) redirect("/");
   const recipients = listCareRecipients(ownerEmail);
-  after(() => syncPendingCareRecipientMemory(ownerEmail));
 
   return (
     <>

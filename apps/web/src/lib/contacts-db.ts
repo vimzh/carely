@@ -1,5 +1,4 @@
 import { normalizePhoneForCalls, type CareRecipient, type CareRecipientInput, type Contact, type ContactInput } from "@/lib/contact";
-import { careRecipientMemoryHash } from "@/lib/care-recipient-memory-hash";
 import { database } from "@/lib/database";
 import { isGuestAccount } from "@/lib/guest-account";
 
@@ -35,7 +34,6 @@ database.exec(`
     likes TEXT NOT NULL,
     dislikes TEXT NOT NULL,
     instructions TEXT NOT NULL,
-    memory_hash TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     PRIMARY KEY (owner_email, id)
   ) STRICT
@@ -46,9 +44,6 @@ const careRecipientColumns = database
   .all() as Array<{ name: string }>;
 if (!careRecipientColumns.some(({ name }) => name === "phone")) {
   database.exec("ALTER TABLE care_recipients ADD COLUMN phone TEXT NOT NULL DEFAULT ''");
-}
-if (!careRecipientColumns.some(({ name }) => name === "memory_hash")) {
-  database.exec("ALTER TABLE care_recipients ADD COLUMN memory_hash TEXT NOT NULL DEFAULT ''");
 }
 if (!careRecipientColumns.some(({ name }) => name === "address")) {
   database.exec("ALTER TABLE care_recipients ADD COLUMN address TEXT NOT NULL DEFAULT ''");
@@ -297,13 +292,12 @@ export function insertCareRecipient(
   ownerEmail: string,
   input: CareRecipientInput,
   recipientId = crypto.randomUUID(),
-  memoryHash = "",
 ): CareRecipient {
   const recipient = { id: recipientId, ...input };
   database.prepare(`
     INSERT INTO care_recipients
-      (owner_email, id, name, relationship, phone, address, latitude, longitude, likes, dislikes, instructions, memory_hash, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (owner_email, id, name, relationship, phone, address, latitude, longitude, likes, dislikes, instructions, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     ownerEmail,
     recipient.id,
@@ -316,7 +310,6 @@ export function insertCareRecipient(
     recipient.likes,
     recipient.dislikes,
     recipient.instructions,
-    memoryHash,
     new Date().toISOString(),
   );
   return recipient;
@@ -326,11 +319,10 @@ export function patchCareRecipient(
   ownerEmail: string,
   recipientId: string,
   input: CareRecipientInput,
-  memoryHash = "",
 ): CareRecipient {
   const result = database.prepare(`
     UPDATE care_recipients
-    SET name = ?, relationship = ?, phone = ?, address = ?, latitude = ?, longitude = ?, likes = ?, dislikes = ?, instructions = ?, memory_hash = ?
+    SET name = ?, relationship = ?, phone = ?, address = ?, latitude = ?, longitude = ?, likes = ?, dislikes = ?, instructions = ?
     WHERE owner_email = ? AND id = ?
   `).run(
     input.name,
@@ -342,33 +334,11 @@ export function patchCareRecipient(
     input.likes,
     input.dislikes,
     input.instructions,
-    memoryHash,
     ownerEmail,
     recipientId,
   );
   if (result.changes === 0) throw new Error("Care recipient not found.");
   return { id: recipientId, ...input };
-}
-
-export function listCareRecipientsNeedingMemorySync(ownerEmail: string): CareRecipient[] {
-  listCareRecipients(ownerEmail);
-  return database
-    .prepare(`
-      SELECT id, name, relationship, phone, address, latitude, longitude, likes, dislikes, instructions, memory_hash
-      FROM care_recipients
-      WHERE owner_email = ?
-      ORDER BY created_at, id
-    `)
-    .all(ownerEmail)
-    .filter((row) => String(row.memory_hash) !== careRecipientMemoryHash(toCareRecipient(row)))
-    .map(toCareRecipient);
-}
-
-export function markCareRecipientMemorySynced(ownerEmail: string, recipientId: string, memoryHash: string) {
-  const result = database
-    .prepare("UPDATE care_recipients SET memory_hash = ? WHERE owner_email = ? AND id = ?")
-    .run(memoryHash, ownerEmail, recipientId);
-  if (result.changes === 0) throw new Error("Care recipient not found.");
 }
 
 export function getCareRecipient(ownerEmail: string, recipientId: string): CareRecipient | null {

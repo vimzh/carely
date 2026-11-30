@@ -1,93 +1,20 @@
-// Stores care-recipient locations and searches Google Places only for nearby requests.
-import { database } from './database'
+import type { CareProfile } from './care-profiles'
 
-export type RecipientLocation = {
-  recipientId: string
-  recipientName: string
-  address: string
-  latitude: number
-  longitude: number
-}
-
-database.exec(`
-  CREATE TABLE IF NOT EXISTS care_recipient_locations (
-    owner_email TEXT NOT NULL,
-    recipient_id TEXT NOT NULL,
-    recipient_name TEXT NOT NULL,
-    address TEXT NOT NULL,
-    latitude REAL NOT NULL,
-    longitude REAL NOT NULL,
-    updated_at TEXT NOT NULL,
-    PRIMARY KEY (owner_email, recipient_id)
-  ) STRICT;
-`)
-
-function toLocation(row: Record<string, unknown>): RecipientLocation {
-  return {
-    recipientId: String(row.recipient_id),
-    recipientName: String(row.recipient_name),
-    address: String(row.address),
-    latitude: Number(row.latitude),
-    longitude: Number(row.longitude),
-  }
-}
-
-export function saveRecipientLocation(ownerEmail: string, input: {
-  recipientId: string
-  recipientName: string
-  address: string
-  latitude: number | null
-  longitude: number | null
-}) {
-  if (!input.address || input.latitude === null || input.longitude === null) {
-    database.prepare(
-      'DELETE FROM care_recipient_locations WHERE owner_email = ? AND recipient_id = ?',
-    ).run(ownerEmail, input.recipientId)
-    return
-  }
-
-  database.prepare(`
-    INSERT INTO care_recipient_locations
-      (owner_email, recipient_id, recipient_name, address, latitude, longitude, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(owner_email, recipient_id) DO UPDATE SET
-      recipient_name = excluded.recipient_name,
-      address = excluded.address,
-      latitude = excluded.latitude,
-      longitude = excluded.longitude,
-      updated_at = excluded.updated_at
-  `).run(
-    ownerEmail,
-    input.recipientId,
-    input.recipientName,
-    input.address,
-    input.latitude,
-    input.longitude,
-    new Date().toISOString(),
+export function resolveRecipientLocation(profiles: CareProfile[], recipientName = '') {
+  const locations = profiles.flatMap(({ id, name, address, latitude, longitude }) =>
+    address && latitude !== null && longitude !== null
+      ? [{ recipientId: id, recipientName: name, address, latitude, longitude }]
+      : [],
   )
-}
-
-export function resolveRecipientLocation(ownerEmail: string, recipientName = '') {
-  const rows = database.prepare(`
-    SELECT recipient_id, recipient_name, address, latitude, longitude
-    FROM care_recipient_locations
-    WHERE owner_email = ?
-    ORDER BY updated_at DESC, recipient_id
-  `).all(ownerEmail) as Array<Record<string, unknown>>
-  if (!rows.length) return { location: null, reason: 'No home location is saved for this family.' } as const
+  if (!locations.length) return { location: null, reason: 'No home location is saved for this family.' } as const
 
   const cleanName = recipientName.trim().toLowerCase()
-  if (cleanName) {
-    const match = rows.find((row) => String(row.recipient_name).trim().toLowerCase() === cleanName)
-    return match
-      ? { location: toLocation(match), reason: null } as const
-      : { location: null, reason: `No saved home location matches ${recipientName.trim()}.` } as const
-  }
-
-  if (rows.length === 1) return { location: toLocation(rows[0]!), reason: null } as const
+  const matches = cleanName ? locations.filter(({ recipientName }) => recipientName.toLowerCase() === cleanName) : locations
+  if (matches.length === 1) return { location: matches[0]!, reason: null } as const
+  if (!matches.length) return { location: null, reason: `No saved home location matches ${recipientName.trim()}.` } as const
   return {
     location: null,
-    reason: `More than one home location is saved. Ask which person they mean: ${rows.map((row) => row.recipient_name).join(', ')}.`,
+    reason: `More than one home location matches. Ask which person they mean: ${matches.map(({ recipientName }) => recipientName).join(', ')}.`,
   } as const
 }
 
@@ -102,12 +29,12 @@ type PlacesResponse = {
 }
 
 export async function searchNearbyPlaces(
-  ownerEmail: string,
+  profiles: CareProfile[],
   query: string,
   recipientName = '',
   fetchPlaces: typeof fetch = fetch,
 ) {
-  const resolved = resolveRecipientLocation(ownerEmail, recipientName)
+  const resolved = resolveRecipientLocation(profiles, recipientName)
   if (!resolved.location) return { found: false, reason: resolved.reason, places: [] }
 
   const apiKey = process.env.GOOGLE_MAPS_API_KEY
